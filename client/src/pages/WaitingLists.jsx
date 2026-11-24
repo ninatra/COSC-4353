@@ -11,7 +11,7 @@ import { formatWait, fmtTime, hashTint, initials, pad, people } from '../utils/f
 
 export default function WaitingLists() {
   const { serviceId } = useParams();
-  const { state, serveNext, reorderQueue, removeVisitor } = useQueues();
+  const { state, startService, openCompletion, completeVisit, reorderQueue, removeVisitor } = useQueues();
   const navigate = useNavigate();
   const toast = useToast();
   const [servingVisitor, setServingVisitor] = useState(null);
@@ -81,11 +81,29 @@ export default function WaitingLists() {
     finally { setSaving(false); }
   }
 
+  async function handleStartService() {
+    setSaving(true);
+    try {
+      await startService(service.id, line[0].entryId);
+      toast('Service started');
+    } catch (error) { toast(error.message); }
+    finally { setSaving(false); }
+  }
+
+  async function handleOpenCompletion(visitor) {
+    setSaving(true);
+    try {
+      await openCompletion(service.id, visitor.entryId);
+      setServingVisitor(visitor);
+    } catch (error) { toast(error.message); }
+    finally { setSaving(false); }
+  }
+
   async function handleServeSubmit(event) {
     event.preventDefault();
     setSaving(true);
     try {
-      toast(await serveNext(service.id, completion, servingVisitor.entryId));
+      toast(await completeVisit(servingVisitor.serviceId, servingVisitor.entryId, completion));
       serveDialogRef.current?.close();
       setServingVisitor(null);
       setCompletion({ outcome: 'completed', problem: '', notes: '' });
@@ -93,7 +111,9 @@ export default function WaitingLists() {
     finally { setSaving(false); }
   }
 
-  function handleServeCancel() {
+  function handleServeCancel(event) {
+    event.preventDefault();
+    if (saving) return;
     serveDialogRef.current?.close();
     setServingVisitor(null);
     setCompletion({ outcome: 'completed', problem: '', notes: '' });
@@ -128,11 +148,23 @@ export default function WaitingLists() {
             <span>{service.expectedDuration} min per visit</span>
           </p>
         </div>
-        <button type="button" className="btn btn-primary" id="serve-next" onClick={() => setServingVisitor(line[0])} disabled={!line.length || saving}>
+        <button type="button" className="btn btn-primary" id="serve-next" onClick={handleStartService} disabled={!line.length || saving}>
           <Icon name="circle-check" />
-          Serve next{line.length ? ` · ${line[0].id}` : ''}
+          Start service{line.length ? ` · ${line[0].id}` : ''}
         </button>
       </div>
+
+      {state.pendingVisits.some(visit => String(visit.serviceId) === service.id) && (
+        <section className="panel" aria-label="Visits awaiting completion">
+          <h2>Visits awaiting completion</h2>
+          {state.pendingVisits.filter(visit => String(visit.serviceId) === service.id).map(visit => (
+            <div className="history-results-head" key={visit.entryId}>
+              <span>{visit.name} · {visit.id}</span>
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => handleOpenCompletion(visit)}>Open completion form</button>
+            </div>
+          ))}
+        </section>
+      )}
 
       <dialog ref={removalDialogRef} onCancel={event => { event.preventDefault(); closeRemoval(); }}>
         {removingVisitor && <form className="dlg-inner serve-form" onSubmit={submitRemoval}>

@@ -5,7 +5,7 @@ import { useAuth } from './AuthContext.jsx';
 // Business data is loaded from the API; browser storage only holds the login
 // token and theme. Ticket celebration/dismissal are display state for this visit.
 const QueueContext = createContext(null);
-const emptyState = () => ({ services: [], queues: {}, tickets: {}, updates: [], read: {}, cleared: {}, history: [] });
+const emptyState = () => ({ services: [], queues: {}, pendingVisits: [], tickets: {}, updates: [], read: {}, cleared: {}, history: [] });
 
 export function QueueProvider({ children }) {
   const { user } = useAuth();
@@ -51,7 +51,7 @@ export function QueueProvider({ children }) {
     if (entry && entry.id !== dismissedTicket.current) {
       const previous = latest.current.tickets[user.email];
       tickets[user.email] = { id: ticketId(entry), entryId: entry.id, serviceId: String(entry.serviceId),
-        status: entry.status === 'SERVED' ? 'served' : 'waiting', joinedAt: minutes(entry.joinedAt),
+        status: entry.completionPending ? 'in-service' : entry.status === 'SERVED' ? 'served' : 'waiting', joinedAt: minutes(entry.joinedAt),
         initialPosition: entry.initialPosition,
         servedAt: entry.servedAt ? minutes(entry.servedAt) : null,
         celebrated: previous?.entryId === entry.id ? previous.celebrated : false };
@@ -69,7 +69,7 @@ export function QueueProvider({ children }) {
       outcome: user.role === 'ADMIN' && row.outcome ? row.outcome : row.result, problem: row.problem, notes: row.notes,
     }));
     commit({ ...latest.current, services: services.map(displayService), queues, tickets,
-      updates, read, cleared: {}, history: historyRows });
+      updates, read, cleared: {}, history: historyRows, pendingVisits: snapshot.pendingVisits ?? [] });
   }
 
   useEffect(() => {
@@ -151,8 +151,17 @@ export function QueueProvider({ children }) {
     return 'Visitor removed from queue';
   }
 
-  async function serveNext(serviceId, completion, entryId) {
-    await api(`/queues/${serviceId}/serve-next`, { method: 'POST', body: { ...completion, entryId } });
+  async function startService(serviceId, entryId) {
+    await api(`/queues/${serviceId}/start-service`, { method: 'POST', body: { entryId } });
+    await refreshQueues();
+  }
+
+  async function openCompletion(serviceId, entryId) {
+    await api(`/queues/${serviceId}/entries/${entryId}/open-completion`, { method: 'POST' });
+  }
+
+  async function completeVisit(serviceId, entryId, completion) {
+    await api(`/queues/${serviceId}/entries/${entryId}/complete`, { method: 'PUT', body: completion });
     await refreshQueues();
     return 'Visit completed';
   }
@@ -200,7 +209,9 @@ export function QueueProvider({ children }) {
     state,
     join,
     leave,
-    serveNext,
+    startService,
+    openCompletion,
+    completeVisit,
     reorderQueue,
     removeVisitor,
     toggleOpen,

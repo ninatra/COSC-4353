@@ -93,6 +93,8 @@ model History {
   status      String // SERVED | LEFT | NO_SHOW (cancellation reason)
   servedAt    DateTime?
   completedAt DateTime  @default(now())
+  completionPending Boolean @default(false)
+  completionOpenedAt DateTime?
   problem     String    @default("")
   outcome     String?
   notes       String    @default("")

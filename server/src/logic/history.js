@@ -28,11 +28,8 @@ export function sortHistory(rows) {
   return [...rows].sort((a, b) => new Date(b.endedAt) - new Date(a.endedAt) || b.id - a.id);
 }
 
-export function historyQuery(query) {
-  const page = Number(query.page ?? 1);
-  const pageSize = Number(query.pageSize ?? 15);
-  if (!Number.isSafeInteger(page) || page < 1 || ![10, 15, 20].includes(pageSize)) return { error: 'Invalid page or page size' };
-  const where = { status: { in: FINISHED_STATUSES } };
+export function historyFilters(query) {
+  const where = { completionPending: false, status: { in: FINISHED_STATUSES } };
   if (query.serviceId) {
     const id = Number(query.serviceId);
     if (!Number.isSafeInteger(id) || id < 1) return { error: 'Invalid service ID' };
@@ -66,5 +63,14 @@ export function historyQuery(query) {
     const contains = query.search.trim();
     where.entry = { ...where.entry, OR: [{ ticketId: { contains } }, { user: { profile: { fullName: { contains } } } }] };
   }
+  return { where };
+}
+
+export function historyQuery(query) {
+  const page = Number(query.page ?? 1);
+  const pageSize = Number(query.pageSize ?? 15);
+  if (!Number.isSafeInteger(page) || page < 1 || ![10, 15, 20].includes(pageSize)) return { error: 'Invalid page or page size' };
+  const { where, error } = historyFilters(query);
+  if (error) return { error };
   return { where, page, pageSize, skip: (page - 1) * pageSize };
 }

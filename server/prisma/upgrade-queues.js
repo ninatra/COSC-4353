@@ -54,6 +54,15 @@ try {
       await prisma.$executeRawUnsafe('PRAGMA foreign_keys=ON');
     }
   }
+  const historyColumns = await prisma.$queryRawUnsafe('PRAGMA table_info("History")');
+  if (!historyColumns.some(column => column.name === 'completionOpenedAt')) {
+    const sql = await readFile(new URL('./migrations/20261124000001_completion_timing/migration.sql', import.meta.url), 'utf8');
+    await prisma.$transaction(async tx => {
+      for (const statement of sql.split(';').map(part => part.trim()).filter(Boolean)) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    });
+  }
   await applyConstraints(prisma);
 } finally {
   await prisma.$disconnect();

@@ -18,7 +18,7 @@ export function entryView(entry) {
     serviceId: queue.serviceId,
     service: serviceView({ ...queue.service, queue }),
     ...(history ? {
-      status: history.status, servedAt: history.servedAt, completedAt: history.completedAt,
+      status: history.status, completionPending: history.completionPending, servedAt: history.servedAt, completedAt: history.completedAt,
       problem: history.problem, outcome: history.outcome, notes: history.notes,
     } : {}),
   };

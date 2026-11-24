@@ -59,7 +59,16 @@ router.get('/', async (req, res) => {
     ? await findEntry(prisma, { where: { userId: req.user.id, status: { in: active } } })
       ?? await findEntry(prisma, { where: { userId: req.user.id }, orderBy: [{ history: { completedAt: 'desc' } }, { id: 'desc' }] })
     : null;
-  res.json({ queues, ticket: mine && [...active, 'SERVED'].includes(mine.status) ? mine : null });
+  const pendingVisits = req.user.role === 'ADMIN' ? await prisma.history.findMany({
+    where: { completionPending: true },
+    select: {
+      entry: { select: { id: true, ticketId: true, queue: { select: { serviceId: true } }, user: { select: identitySelect } } },
+    },
+    orderBy: { servedAt: 'asc' },
+  }) : [];
+  res.json({ queues, pendingVisits: pendingVisits.map(({ entry }) => ({
+    entryId: entry.id, id: entry.ticketId, serviceId: entry.queue.serviceId, name: identity(entry.user).name,
+  })), ticket: mine && [...active, 'SERVED'].includes(mine.status) ? mine : null });
 });
 
 router.get('/me', requireRole('USER'), async (req, res) => {
@@ -79,7 +88,7 @@ router.get('/:serviceId', requireRole('ADMIN'), async (req, res) => {
 router.post('/:serviceId/join', requireRole('USER'), async (req, res) => {
   const entry = await prisma.$transaction(async db => {
     const service = await findService(db, req.serviceId);
-    const existing = await findEntry(db, { where: { userId: req.user.id, status: { in: active } } });
+    const existing = await findEntry(db, { where: { userId: req.user.id, OR: [{ status: { in: active } }, { history: { completionPending: true } }] } });
     const previous = orderQueue(await findEntries(db, { where: { ...serviceFilter(req.serviceId), status: { in: active } } }));
     const count = previous.length;
     const error = joinError(service, existing, count);
@@ -152,8 +161,7 @@ router.post('/:serviceId/leave', requireRole('USER'), async (req, res) => {
   res.json({ message: 'You left the queue' });
 });
 
-// The existing UI completes a visit in one action, rather than a separate start/end flow.
-router.post('/:serviceId/serve-next', requireRole('ADMIN'), async (req, res) => {
+const serveNext = startOnly => async (req, res) => {
   const { data, error } = validateCompletion(req.body);
   if (error) return res.status(400).json({ error });
   const entry = await prisma.$transaction(async db => {
@@ -163,12 +171,45 @@ router.post('/:serviceId/serve-next', requireRole('ADMIN'), async (req, res) => 
     const next = previous[0];
     if (!next) throw fail(409, 'Nobody is waiting in this queue');
     if (req.body?.entryId !== undefined && req.body.entryId !== next.id) throw fail(409, 'The queue changed. Review the next visitor and try again.');
-    const served = await finishEntry(db, next, 'SERVED', data);
-    await db.notification.create({ data: servedNotification(served, service) });
+    const served = await finishEntry(db, next, 'SERVED', { ...data, completionPending: startOnly });
+    if (!startOnly) await db.notification.create({ data: servedNotification(served, service) });
     await alertAlmostReady(db, service, previous);
     return served;
   });
   res.json({ entry });
+};
+router.post('/:serviceId/serve-next', requireRole('ADMIN'), serveNext(false));
+router.post('/:serviceId/start-service', requireRole('ADMIN'), serveNext(true));
+
+router.post('/:serviceId/entries/:entryId/open-completion', requireRole('ADMIN'), async (req, res) => {
+  const entryId = parseServiceId(req.params.entryId);
+  if (entryId === null) throw fail(400, 'Queue entry ID must be a positive integer');
+  const where = { entryId, entry: serviceFilter(req.serviceId), completionPending: true };
+  await prisma.$transaction(async db => {
+    const visit = await db.history.findFirst({ where, select: { completionOpenedAt: true } });
+    if (!visit) throw fail(404, 'No pending completion for this visit');
+    if (!visit.completionOpenedAt) {
+      await db.history.updateMany({ where: { ...where, completionOpenedAt: null }, data: { completionOpenedAt: new Date() } });
+    }
+  });
+  res.json({ message: 'Completion form opened' });
+});
+
+router.put('/:serviceId/entries/:entryId/complete', requireRole('ADMIN'), async (req, res) => {
+  const entryId = parseServiceId(req.params.entryId);
+  if (entryId === null) throw fail(400, 'Queue entry ID must be a positive integer');
+  const { data, error } = validateCompletion(req.body);
+  if (error) throw fail(400, error);
+  await prisma.$transaction(async db => {
+    const result = await db.history.updateMany({
+      where: { entryId, entry: serviceFilter(req.serviceId), completionPending: true, completionOpenedAt: { not: null } },
+      data: { ...data, completionPending: false, completedAt: new Date() },
+    });
+    if (!result.count) throw fail(409, 'Open the completion form for a pending visit first');
+    const entry = await findEntry(db, { where: { id: entryId } });
+    await db.notification.create({ data: servedNotification(entry, entry.service) });
+  });
+  res.json({ message: 'Visit completed' });
 });
 
 router.use((err, req, res, next) => {

@@ -56,6 +56,10 @@ export default function MyTicket() {
     );
   }
 
+  if (status === 'in-service') {
+    return <>{heading}<p className="lead">Staff have started your visit.</p><QueueTicket variant="full" /></>;
+  }
+
   async function handleLeave() {
     const ok = await confirm({
       title: `Leave the ${service.name} line?`,
@@ -122,7 +126,7 @@ export default function MyTicket() {
             />
             <Step
               name="Served"
-              time={ticket.servedAt ? fmtTime(ticket.servedAt) : 'When staff finish'}
+              time={ticket.servedAt ? fmtTime(ticket.servedAt) : 'When staff start service'}
               state={status === 'served' ? 'done' : ''}
               srState={status === 'served' ? 'complete' : 'not yet'}
             />

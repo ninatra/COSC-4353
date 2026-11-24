@@ -84,6 +84,7 @@ Useful commands:
 - **In-app notifications:** users receive join confirmation, Almost ready at position 2, You’re next at position 1, and served/left/removed notices. Admin bell alerts cover first visitors and full queues; routine joins appear in activity history. No email/SMS is sent.
 - **Repeat alerts:** moving from position 3 or farther back to 2 sends Almost ready again; moving from position 2 or farther back to 1 sends You’re next again. Unchanged positions and backward moves do not trigger alerts. Profile notification preferences still apply.
 - **Queue management:** admins complete visits with an outcome and optional issue/notes, reorder with drag-and-drop or arrows, and remove visitors with an optional reason. Manual order takes precedence over ticket priority and arrival time; new visitors append after manual reordering.
+- **Reports:** Admins can view usage charts, service details and queue activity, and searchable customer participation history. Filters use the queue join date. Admins click **Start service** to stop the wait timer and **Open completion form** to stop the service timer. Service time requires both timestamps. Summary, service, and participation data can be downloaded as CSV files.
 - **History:** admins browse 15 visits per page, defaulting to All dates, with service tabs, date range, status, outcome, and student/ticket search. All entries support editing; left/removed visits allow notes only.
 
 ## Back End (A3)

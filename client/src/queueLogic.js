@@ -25,11 +25,11 @@ export function positionOf(state, email) {
   return index < 0 ? null : index + 1;
 }
 
-// 'waiting' | 'almost' | 'served' | null
+// 'waiting' | 'almost' | 'in-service' | 'served' | null
 export function ticketStatus(state, email) {
   const ticket = ticketOf(state, email);
   if (!ticket) return null;
-  if (ticket.status === 'served') return 'served';
+  if (ticket.status === 'served' || ticket.status === 'in-service') return ticket.status;
   const pos = positionOf(state, email);
   return pos && pos <= ALMOST_READY_POSITION ? 'almost' : 'waiting';
 }

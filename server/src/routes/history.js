@@ -27,7 +27,7 @@ router.get('/', async (req, res) => {
     return res.json({ history: entries.map(historyView), total, page, pageSize });
   }
   const entries = await prisma.history.findMany({
-    where: { status: { in: FINISHED_STATUSES }, ...(req.user.role === 'ADMIN' ? {} : { entry: { userId: req.user.id } }) },
+    where: { completionPending: false, status: { in: FINISHED_STATUSES }, ...(req.user.role === 'ADMIN' ? {} : { entry: { userId: req.user.id } }) },
     include,
   });
   res.json({ history: sortHistory(entries.map(historyView)) });
@@ -41,7 +41,7 @@ router.put('/:id', requireRole('ADMIN'), async (req, res) => {
   if (error) return res.status(400).json({ error });
   const entry = await prisma.queueEntry.findUnique({ where: { id }, include: { history: true } });
   if (!entry) return res.status(404).json({ error: 'Visit not found' });
-  if (!entry.history) return res.status(409).json({ error: 'Only finished visits can be edited' });
+  if (!entry.history || entry.history.completionPending) return res.status(409).json({ error: 'Only finished visits can be edited' });
   const changes = entry.history.status === 'SERVED' ? data : { notes: data.notes };
   const updated = await prisma.history.update({ where: { entryId: id }, data: changes, include });
   res.json({ visit: historyView(updated) });

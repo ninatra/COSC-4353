@@ -59,6 +59,38 @@ describe('history API', () => {
     assert.equal((await app.request('GET', '/history', { token: other.token })).body.history.length, 0, 'still waiting is not history');
   });
 
+  test('visit reports are admin-only and aggregate matching finished visits', async () => {
+    const path = '/reports/visits';
+    const auth = { token: admin.token };
+    assert.equal((await app.request('GET', path)).status, 401);
+    assert.equal((await app.request('GET', path, { token: user.token })).status, 403);
+    const { history } = (await app.request('GET', '/history', auth)).body;
+    const served = history.find(row => row.result === 'served');
+    const left = history.find(row => row.result === 'left');
+    const servedAt = new Date('2026-01-01T12:00:00Z');
+    const leftAt = new Date('2026-01-02T00:00:00Z');
+    await app.prisma.history.update({ where: { entryId: served.id }, data: { completedAt: servedAt, outcome: null } });
+    await app.prisma.history.update({ where: { entryId: left.id }, data: { completedAt: leftAt } });
+
+    try {
+      const report = await app.request('GET', `${path}?serviceId=${serviceId}&from=${servedAt.toISOString()}&to=${leftAt.toISOString()}`, auth);
+      assert.equal(report.status, 200);
+      assert.deepEqual(report.body, {
+        total: 1,
+        statuses: { SERVED: 1, LEFT: 0, NO_SHOW: 0 },
+        outcomes: { completed: 1, referred: 0, unresolved: 0, 'follow-up': 0 },
+      });
+      const allDates = await app.request('GET', `${path}?serviceId=${serviceId}`, auth);
+      assert.deepEqual(allDates.body.statuses, { SERVED: 1, LEFT: 1, NO_SHOW: 0 });
+      assert.equal(allDates.body.total, 2);
+      assert.equal((await app.request('GET', `${path}?serviceId=99999`, auth)).body.total, 0);
+      assert.equal((await app.request('GET', `${path}?from=invalid`, auth)).status, 400);
+    } finally {
+      await app.prisma.history.update({ where: { entryId: served.id }, data: { completedAt: served.endedAt, outcome: served.outcome } });
+      await app.prisma.history.update({ where: { entryId: left.id }, data: { completedAt: left.endedAt } });
+    }
+  });
+
   test('administrators see every visit and can correct a served one', async () => {
     const { history } = (await app.request('GET', '/history', { token: admin.token })).body;
     const served = history.find((r) => r.result === 'served');
@@ -122,6 +154,90 @@ describe('history API', () => {
     assert.equal(changed.body.visit.result, 'left');
     assert.equal(changed.body.visit.outcome, null);
     assert.equal(changed.body.visit.problem, left.problem);
+  });
+  test('queue activity reports join cohorts, unique customers, service details, and wait times', async () => {
+    const path = '/reports/queue-activity';
+    const auth = { token: admin.token };
+    assert.equal((await app.request('GET', path)).status, 401);
+    assert.equal((await app.request('GET', path, { token: user.token })).status, 403);
+    assert.equal((await app.request('GET', `${path}?to=invalid`, auth)).status, 400);
+
+    const start = new Date('2020-01-01T12:00:00Z');
+    const servedAt = new Date('2020-01-01T12:15:00Z');
+    const end = new Date('2020-01-02T00:00:00Z');
+    const service = (await app.request('POST', '/services', { ...auth, body: sampleService({ name: 'Report Desk' }) })).body.service;
+    const queue = await app.prisma.queue.findUnique({ where: { serviceId: service.id } });
+    await app.prisma.queueEntry.create({
+      data: {
+        queueId: queue.id, userId: user.user.id, joinedAt: start, status: 'SERVED', ticketId: 'RPT-001',
+        history: { create: { status: 'SERVED', servedAt, completedAt: end, completionOpenedAt: new Date('2020-01-01T12:30:00Z'), outcome: 'referred' } },
+      },
+    });
+    await app.prisma.queueEntry.create({
+      data: {
+        queueId: queue.id, userId: user.user.id, joinedAt: start, status: 'SERVED', ticketId: 'RPT-002',
+        history: { create: { status: 'SERVED', servedAt: null, completedAt: end } },
+      },
+    });
+    await app.prisma.queueEntry.create({
+      data: { queueId: queue.id, userId: other.user.id, joinedAt: start, position: 1, ticketId: 'RPT-003' },
+    });
+    await app.prisma.queueEntry.create({
+      data: {
+        queueId: queue.id, userId: other.user.id, joinedAt: end, status: 'CANCELED', ticketId: 'RPT-004',
+        history: { create: { status: 'LEFT', completedAt: end } },
+      },
+    });
+
+    const result = await app.request('GET', `${path}?serviceId=${service.id}&from=${start.toISOString()}&to=${end.toISOString()}`, auth);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.metrics, {
+      joined: 3, waiting: 1, served: 2, left: 0, removed: 0,
+      waitSamples: 1, averageWaitMinutes: 15, customers: 2, customersServed: 1, averageServiceMinutes: 15,
+    });
+    assert.deepEqual(result.body.outcomes, { completed: 1, referred: 1, unresolved: 0, 'follow-up': 0 });
+    assert.equal(result.body.services.length, 1);
+    assert.equal(result.body.services[0].name, 'Report Desk');
+    assert.equal(result.body.services[0].queueStatus, 'OPEN');
+    assert.equal(result.body.services[0].averageWaitMinutes, 15);
+    const visits = result.body.customers.find(customer => customer.id === user.user.id).visits;
+    assert.deepEqual(visits.map(visit => visit.ticketId), ['RPT-002', 'RPT-001']);
+    assert.deepEqual(visits.map(visit => visit.waitMinutes), [null, 15]);
+    assert.equal(result.body.customers.find(customer => customer.id === other.user.id).visits[0].status, 'waiting');
+  });
+
+  test('starting service and opening the completion form record independent timings', async () => {
+    const auth = { token: admin.token };
+    const service = (await app.request('POST', '/services', { ...auth, body: sampleService({ name: 'Timing Desk' }) })).body.service;
+    const queuePath = `/queues/${service.id}`;
+    const visitor = await app.account('USER', 'Timed Visitor');
+    const { entry } = (await app.request('POST', `${queuePath}/join`, { token: visitor.token })).body;
+    const visitPath = `${queuePath}/entries/${entry.id}`;
+    const started = await app.request('POST', `${queuePath}/start-service`, { ...auth, body: { entryId: entry.id } });
+    assert.equal(started.status, 200);
+    assert.equal(started.body.entry.completionPending, true);
+    assert.equal((await app.request('GET', '/queues', auth)).body.pendingVisits.some(visit => visit.entryId === entry.id), true);
+    assert.equal((await app.request('GET', '/history', { token: visitor.token })).body.history.length, 0);
+    assert.equal((await app.request('PUT', `${visitPath}/complete`, auth)).status, 409);
+
+    const startedAt = new Date(started.body.entry.servedAt).getTime();
+    assert.ok(startedAt >= new Date(entry.joinedAt).getTime());
+    const reportPath = `/reports/queue-activity?serviceId=${service.id}`;
+    assert.equal((await app.request('GET', reportPath, auth)).body.metrics.averageServiceMinutes, null);
+
+    assert.equal((await app.request('POST', `${visitPath}/open-completion`, auth)).status, 200);
+    const opened = await app.prisma.history.findUnique({ where: { entryId: entry.id } });
+    assert.ok(opened.completionOpenedAt.getTime() >= startedAt);
+    assert.equal((await app.request('POST', `${visitPath}/open-completion`, auth)).status, 200);
+    assert.equal((await app.request('PUT', `${visitPath}/complete`, { ...auth, body: { outcome: 'referred' } })).status, 200);
+
+    const finished = await app.prisma.history.findUnique({ where: { entryId: entry.id } });
+    assert.equal(finished.completionPending, false);
+    assert.equal(finished.outcome, 'referred');
+    assert.deepEqual(finished.completionOpenedAt, opened.completionOpenedAt);
+    const { metrics } = (await app.request('GET', reportPath, auth)).body;
+    assert.equal(metrics.averageWaitMinutes, (startedAt - new Date(entry.joinedAt).getTime()) / 60000);
+    assert.equal(metrics.averageServiceMinutes, (opened.completionOpenedAt.getTime() - startedAt) / 60000);
   });
 });
 

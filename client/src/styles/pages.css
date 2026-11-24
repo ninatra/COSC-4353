@@ -331,6 +331,7 @@ td.num { font-variant-numeric: tabular-nums; font-weight: 600; }
 .history-note { color: var(--muted); font-size: 14px; max-width: 34ch; }
 .history-service-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 20px 0 14px; }
 .history-filters { display: flex; gap: 16px; flex-wrap: wrap; padding: 18px; }
+.report-filters { min-inline-size: 0; margin: 0; }
 .history-filters label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 600; flex: 1 1 160px; }
 .history-filters .history-search { flex: 2 1 240px; }
 .history-filters-custom { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
@@ -362,3 +363,49 @@ td.num { font-variant-numeric: tabular-nums; font-weight: 600; }
 .demo-flag { font-size: 13px; color: var(--muted); display: flex; gap: 10px; align-items: flex-start; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .demo-flag .mono { font-size: 11px; font-weight: 500; color: #242A2A; background: var(--lime); border-radius: 4px; padding: 2px 6px; margin-top: 2px; flex: none; }
 .demo-flag strong { color: var(--text); font-weight: 600; }
+
+.report-content { display: grid; gap: 12px; margin-top: 14px; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; }
+.report-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 10px; }
+.report-kpis .panel { padding: 16px; }
+.report-kpis dt, .report-service-details dt { color: var(--muted); font-size: 13px; }
+.report-kpis dd { margin: 6px 0 0; font-size: 24px; font-weight: 700; }
+.report-chart { min-width: 0; padding: 17px 19px; font-size: 14px; }
+.report-chart h2, .report-chart h3 { margin: 0 0 10px; font-size: 19px; }
+.report-chart h2:has(+ p) { margin-bottom: 4px; }
+.report-chart p + ul { margin-top: 14px; }
+.report-chart ul { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.report-chart li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; overflow-wrap: anywhere; }
+.report-bar-track { grid-column: 1 / -1; height: 7px; border-radius: 7px; background: var(--t-blue-bg); overflow: hidden; }
+.report-bar-track > span { display: block; height: 100%; border-radius: inherit; background: var(--link); }
+.report-records { display: grid; gap: 10px; }
+.report-record { min-width: 0; padding: 16px; }
+.report-record summary { cursor: pointer; overflow-wrap: anywhere; }
+.report-record summary span { margin-inline-start: 6px; color: var(--muted); font-size: 14px; }
+.report-service-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; margin-bottom: 0; }
+.report-service-details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.report-search { display: grid; gap: 6px; }
+
+.report-wait-note { margin: 0 0 16px; font-size: 13px; }
+.report-detail-content { margin-top: 14px; }
+.report-export { width: fit-content; max-width: 100%; }
+.report-export > summary { list-style: none; cursor: pointer; }
+.report-export > summary::-webkit-details-marker { display: none; }
+.report-export-options { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; margin-top: 8px; }
+/* Metric accents reuse the service palette in light and dark themes. */
+.report-kpis .report-metric {
+  border-block-start: 3px solid currentColor;
+  background: var(--panel);
+  padding: 15px clamp(18px, 2.3vw, 26px);
+}
+.report-metric dt { color: var(--text); font-size: 17px; font-weight: 700; }
+.report-kpis .report-metric-value {
+  margin: 5px 0 0;
+  font-size: clamp(28px, 3.4vw, 38px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.report-kpis .report-metric-description { margin-top: 5px; color: var(--text); font-size: 13px; font-weight: 400; }
+
+.report-metric-unit { color: var(--muted); font-size: 0.42em; font-weight: 600; }

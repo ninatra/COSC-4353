@@ -64,13 +64,14 @@ export default function QueueTicket({ variant }) {
       <span className="meta">Joined {fmtTime(ticket.joinedAt)}</span>
     );
 
-  if (status === 'served') {
+  if (status === 'served' || status === 'in-service') {
+    const inService = status === 'in-service';
     return (
-      <article className="ticket" aria-label={`Ticket ${ticket.id}, served`}>
+      <article className="ticket" aria-label={`Ticket ${ticket.id}, ${inService ? 'in service' : 'served'}`}>
         <div className="ticket-main">
           <div className="ticket-top">
             <span>Your latest ticket</span>
-            <span className="ticket-status">Served</span>
+            <span className="ticket-status">{inService ? 'In service' : 'Served'}</span>
           </div>
           <h2 className="ticket-service">
             <Icon name={service.icon} />
@@ -78,11 +79,11 @@ export default function QueueTicket({ variant }) {
           </h2>
           <div className="ticket-nums">
             <div>
-              <span className="big">Done</span>
+              <span className="big">{inService ? 'In service' : 'Done'}</span>
               <span className="lbl">Served at {fmtTime(ticket.servedAt)}</span>
             </div>
           </div>
-          <p className="ticket-note">Nice. Your visit is saved in History. Join another line whenever you need to.</p>
+          <p className="ticket-note">{inService ? 'Staff have started your visit.' : 'Your visit is saved in History.'}</p>
         </div>
         <Perforation />
         <div className="ticket-foot">

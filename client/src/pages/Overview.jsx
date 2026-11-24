@@ -19,7 +19,9 @@ export default function Overview() {
     ? "You're not in a line right now. Pick a service below to save your place."
     : status === 'served'
       ? "Your visit is done. Here's the summary."
-      : 'Your place is saved. Here’s where things stand.';
+      : status === 'in-service'
+        ? 'Staff have started your visit.'
+        : 'Your place is saved. Here’s where things stand.';
 
   return (
     <>

@@ -21,6 +21,7 @@ const ADMIN_NAV = [
   ['/admin/services', 'Services', 'layout-grid', 'Services'],
   ['/admin/queues', 'Waiting lists', 'list-ordered', 'Lists'],
   ['/admin/history', 'History', 'history', 'History'],
+  ['/admin/reports', 'Reports', 'chart-column', 'Reports'],
   ['/admin/updates', 'Notifications', 'bell', 'Notifications'],
 ];
 

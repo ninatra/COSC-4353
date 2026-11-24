@@ -66,6 +66,8 @@ CREATE TABLE "History" (
     "status" TEXT NOT NULL,
     "servedAt" DATETIME,
     "completedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "completionPending" BOOLEAN NOT NULL DEFAULT false,
+    "completionOpenedAt" DATETIME,
     "problem" TEXT NOT NULL DEFAULT '',
     "outcome" TEXT,
     "notes" TEXT NOT NULL DEFAULT '',

@@ -1,3 +1,4 @@
+import { addVisitDateRange } from '../utils/visitDates.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../AuthContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -104,18 +105,7 @@ function AdminHistory({ state }) {
       try {
         const query = new URLSearchParams({ paginated: 'true', page: String(page), pageSize: String(pageSize) });
         for (const key of ['serviceId', 'status', 'outcome', 'search']) if (filters[key]) query.set(key, filters[key]);
-        const start = new Date(); start.setHours(0, 0, 0, 0);
-        const end = new Date(start); end.setDate(end.getDate() + 1);
-        if (filters.period === 'yesterday') { start.setDate(start.getDate() - 1); end.setDate(end.getDate() - 1); }
-        if (filters.period === 'week') start.setDate(start.getDate() - 6);
-        if (filters.period === 'custom') {
-          if (!filters.from || !filters.to || filters.from > filters.to) throw new Error('Choose a valid start and end date.');
-          const from = new Date(`${filters.from}T00:00:00`);
-          const to = new Date(`${filters.to}T00:00:00`); to.setDate(to.getDate() + 1);
-          query.set('from', from.toISOString()); query.set('to', to.toISOString());
-        } else if (filters.period !== 'all') {
-          query.set('from', start.toISOString()); query.set('to', end.toISOString());
-        }
+        addVisitDateRange(query, filters);
         const result = await api(`/history?${query}`);
         if (!cancelled) { setData(result); setError(''); }
       } catch (err) { if (!cancelled) setError(err.message); }

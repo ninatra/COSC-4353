@@ -8,6 +8,7 @@ import MyTicket from './pages/MyTicket.jsx';
 import Profile from './pages/Profile.jsx';
 import Overview from './pages/Overview.jsx';
 import Register from './pages/Register.jsx';
+import Reports from './pages/Reports.jsx';
 import ServiceDetail from './pages/ServiceDetail.jsx';
 import ServiceManagement from './pages/ServiceManagement.jsx';
 import Services from './pages/Services.jsx';
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/admin/queues" element={<WaitingLists />} />
         <Route path="/admin/queues/:serviceId" element={<WaitingLists />} />
         <Route path="/admin/history" element={<History />} />
+        <Route path="/admin/reports" element={<Reports />} />
         <Route path="/admin/updates" element={<Updates />} />
         <Route path="/admin/profile" element={<Profile />} />
       </Route>
