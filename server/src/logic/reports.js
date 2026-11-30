@@ -31,12 +31,15 @@ export function queueActivityReport(services, entries) {
     const servedAt = history?.servedAt;
     const elapsed = status === 'served' && servedAt ? (servedAt - joinedAt) / 60000 : -1;
     const waitMinutes = elapsed >= 0 ? elapsed : null;
+    const serviceElapsed = status === 'served' && waitMinutes !== null && history?.completionOpenedAt && history.completionOpenedAt >= servedAt
+      ? (history.completionOpenedAt - servedAt) / 60000
+      : null;
     const outcome = status === 'served' && !history.completionPending ? history.outcome ?? 'completed' : null;
     if (status === 'served') {
       servedUsers.add(user.id);
       if (outcome) outcomes[outcome] += 1;
-      if (waitMinutes !== null && history.completionOpenedAt && history.completionOpenedAt >= servedAt) {
-        serviceMinutes += (history.completionOpenedAt - servedAt) / 60000;
+      if (serviceElapsed !== null) {
+        serviceMinutes += serviceElapsed;
         serviceSamples += 1;
       }
     }
@@ -49,6 +52,7 @@ export function queueActivityReport(services, entries) {
     customers.get(user.id).visits.push({
       id, ticketId, serviceId: queue.serviceId, serviceName: queue.service.name,
       joinedAt, endedAt: history?.completionPending ? null : history?.completedAt ?? null, status, outcome, waitMinutes,
+      serviceMinutes: history?.completionPending ? null : serviceElapsed,
     });
   }
 

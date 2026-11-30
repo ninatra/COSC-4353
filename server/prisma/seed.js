@@ -9,13 +9,13 @@ import { serviceFilter, finishEntry } from '../src/logic/entries.js';
 
 const prisma = new PrismaClient();
 
-async function createVisit(db, { serviceId, priority, servedAt, completedAt, outcome, problem, notes, status = 'WAITING', ...data }) {
+async function createVisit(db, { serviceId, priority, servedAt, completionOpenedAt, completedAt, outcome, problem, notes, status = 'WAITING', ...data }) {
   const queue = await db.queue.findUniqueOrThrow({ where: { serviceId } });
   const waiting = status === 'WAITING';
   const position = waiting ? await db.queueEntry.count({ where: { queueId: queue.id, status: 'WAITING' } }) + 1 : null;
   return db.queueEntry.create({ data: {
     ...data, queueId: queue.id, position, status: waiting ? 'WAITING' : status === 'SERVED' ? 'SERVED' : 'CANCELED',
-    ...(!waiting ? { history: { create: { status, servedAt, completedAt, outcome, problem, notes } } } : {}),
+    ...(!waiting ? { history: { create: { status, servedAt, completionOpenedAt, completedAt, outcome, problem, notes } } } : {}),
   } });
 }
 
@@ -131,18 +131,24 @@ async function main() {
   const demoUser = await prisma.userCredentials.findUnique({ where: { email: 'user@queuesmart.dev' } });
   if (!(await prisma.queueEntry.findFirst({ where: { userId: demoUser.id, status: 'SERVED' } }))) {
     const past = [
-      ['IT Help Desk', 'SERVED', 6, { outcome: 'completed', problem: 'Wi-Fi login' }],
-      ['Financial Aid', 'LEFT', 3, {}],
-      ['Academic Advising', 'SERVED', 1, { outcome: 'follow-up', problem: 'Degree plan review' }],
+      ['IT Help Desk', 'SERVED', 6, 9, { outcome: 'completed', problem: 'Wi-Fi login' }],
+      ['Financial Aid', 'LEFT', 3, 13, {}],
+      ['Academic Advising', 'SERVED', 1, 15, { outcome: 'follow-up', problem: 'Degree plan review' }],
     ];
-    for (const [serviceName, status, daysAgo, details] of past) {
+    for (const [serviceName, status, daysAgo, hour, details] of past) {
       const service = await prisma.service.findFirst({ where: { name: serviceName } });
       if (!service) continue;
-      const joinedAt = new Date(Date.now() - daysAgo * 86400000);
-      const endedAt = new Date(joinedAt.getTime() + 25 * 60000);
+      const joinedAt = new Date();
+      joinedAt.setDate(joinedAt.getDate() - daysAgo);
+      joinedAt.setHours(hour, 0, 0, 0);
+      const servedAt = status === 'SERVED' ? new Date(joinedAt.getTime() + 15 * 60000) : null;
+      const completionOpenedAt = servedAt ? new Date(servedAt.getTime() + service.expectedDuration * 60000) : null;
+      const endedAt = completionOpenedAt
+        ? new Date(completionOpenedAt.getTime() + 5 * 60000)
+        : new Date(joinedAt.getTime() + 25 * 60000);
       const entry = await createVisit(prisma, {
         userId: demoUser.id, serviceId: service.id, status, joinedAt, completedAt: endedAt,
-        servedAt: status === 'SERVED' ? endedAt : null, ...details,
+        servedAt, completionOpenedAt, ...details,
       });
       await prisma.queueEntry.update({ where: { id: entry.id }, data: { ticketId: formatTicketId(service.name, entry.id) } });
     }
@@ -150,14 +156,14 @@ async function main() {
 
   // Stable per-sample accounts keep history seeding repeatable without changing real visits.
   const historySamples = [
-    { name: 'Avery Brooks', daysAgo: 0, status: 'SERVED', outcome: 'completed', notes: 'Request resolved during the visit.' },
-    { name: 'Riley Morgan', daysAgo: 0, status: 'SERVED', outcome: 'referred', notes: 'Referred to the specialist office for additional help.' },
-    { name: 'Casey Nguyen', daysAgo: 1, status: 'SERVED', outcome: 'follow-up', notes: 'Follow-up appointment requested for next week.' },
-    { name: 'Taylor Evans', daysAgo: 2, status: 'SERVED', outcome: 'unresolved', notes: 'Additional documents needed before the request can be resolved.' },
-    { name: 'Jamie Flores', daysAgo: 3, status: 'LEFT', notes: '' },
-    { name: 'Sam Reed', daysAgo: 5, status: 'NO_SHOW', notes: 'Visitor was unavailable when called.' },
-    { name: 'Alex Carter', daysAgo: 8, status: 'SERVED', outcome: 'completed', notes: 'Instructions provided and next steps confirmed.' },
-    { name: 'Drew Wilson', daysAgo: 12, status: 'SERVED', outcome: 'completed', notes: 'All questions answered.' },
+    { name: 'Avery Brooks', daysAgo: 0, hour: 10, status: 'SERVED', outcome: 'completed', notes: 'Request resolved during the visit.' },
+    { name: 'Riley Morgan', daysAgo: 0, hour: 12, status: 'SERVED', outcome: 'referred', notes: 'Referred to the specialist office for additional help.' },
+    { name: 'Casey Nguyen', daysAgo: 1, hour: 14, status: 'SERVED', outcome: 'follow-up', notes: 'Follow-up appointment requested for next week.' },
+    { name: 'Taylor Evans', daysAgo: 2, hour: 11, status: 'SERVED', outcome: 'unresolved', notes: 'Additional documents needed before the request can be resolved.' },
+    { name: 'Jamie Flores', daysAgo: 3, hour: 12, status: 'LEFT', notes: '' },
+    { name: 'Sam Reed', daysAgo: 5, hour: 9, status: 'NO_SHOW', notes: 'Visitor was unavailable when called.' },
+    { name: 'Alex Carter', daysAgo: 8, hour: 13, status: 'SERVED', outcome: 'completed', notes: 'Instructions provided and next steps confirmed.' },
+    { name: 'Drew Wilson', daysAgo: 12, hour: 15, status: 'SERVED', outcome: 'completed', notes: 'All questions answered.' },
   ];
   const problems = {
     'Academic Advising': 'Course selection and degree requirements',
@@ -185,14 +191,41 @@ async function main() {
         }
         const name = historyVisitors[service.name][slot];
         const visitor = await upsertAccount(db, { email, name, passwordHash });
-        if (await db.queueEntry.findFirst({ where: { userId: visitor.id, ...serviceFilter(service.id), history: { isNot: null } } })) return;
-        const endedAt = new Date(Date.now() - sample.daysAgo * 86400000 - slot * 3 * 60000);
-        const servedAt = sample.status === 'SERVED' ? new Date(endedAt.getTime() - service.expectedDuration * 60000) : null;
-        const joinedAt = new Date((servedAt ?? endedAt).getTime() - (10 + slot * 5) * 60000);
+        const joinedAt = new Date();
+        joinedAt.setDate(joinedAt.getDate() - sample.daysAgo);
+        joinedAt.setHours(sample.hour, 0, 0, 0);
+        const waitMinutes = 10 + (slot % 3) * 5;
+        const servedAt = sample.status === 'SERVED' ? new Date(joinedAt.getTime() + waitMinutes * 60000) : null;
+        const completionOpenedAt = servedAt ? new Date(servedAt.getTime() + service.expectedDuration * 60000) : null;
+        const completedAt = completionOpenedAt
+          ? new Date(completionOpenedAt.getTime() + 5 * 60000)
+          : new Date(joinedAt.getTime() + waitMinutes * 60000);
+        const problem = sample.status === 'SERVED' ? problems[service.name] : '';
+        const notes = sample.status === 'LEFT' ? '' : sample.notes;
+        const sampleVisit = await db.queueEntry.findFirst({
+          where: {
+            userId: visitor.id,
+            ...serviceFilter(service.id),
+            history: { is: { status: sample.status, outcome: sample.outcome ?? null, problem, notes } },
+          },
+          select: { id: true },
+        });
+        if (sampleVisit) {
+          await db.queueEntry.update({ where: { id: sampleVisit.id }, data: { joinedAt } });
+          await db.history.update({
+            where: { entryId: sampleVisit.id },
+            data: { servedAt, completionOpenedAt, completedAt },
+          });
+          return;
+        }
+        if (await db.queueEntry.findFirst({
+          where: { userId: visitor.id, ...serviceFilter(service.id), history: { isNot: null } },
+          select: { id: true },
+        })) return;
         const entry = await createVisit(db, {
           userId: visitor.id, serviceId: service.id, status: sample.status,
-          priority: 'MEDIUM', joinedAt, servedAt, completedAt: endedAt,
-          outcome: sample.outcome ?? null, problem: sample.status === 'SERVED' ? problems[service.name] : '', notes: sample.status === 'LEFT' ? '' : sample.notes,
+          priority: 'MEDIUM', joinedAt, servedAt, completionOpenedAt, completedAt,
+          outcome: sample.outcome ?? null, problem, notes,
         });
         await db.queueEntry.update({ where: { id: entry.id }, data: { ticketId: formatTicketId(service.name, entry.id) } });
         historyAdded++;

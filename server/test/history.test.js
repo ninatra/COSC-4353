@@ -203,6 +203,7 @@ describe('history API', () => {
     const visits = result.body.customers.find(customer => customer.id === user.user.id).visits;
     assert.deepEqual(visits.map(visit => visit.ticketId), ['RPT-002', 'RPT-001']);
     assert.deepEqual(visits.map(visit => visit.waitMinutes), [null, 15]);
+    assert.deepEqual(visits.map(visit => visit.serviceMinutes), [null, 15]);
     assert.equal(result.body.customers.find(customer => customer.id === other.user.id).visits[0].status, 'waiting');
   });
 

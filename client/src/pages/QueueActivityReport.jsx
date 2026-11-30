@@ -31,17 +31,26 @@ function downloadCsv(report, name, headers, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function BarChart({ title, bars, description, formatValue = value => value.toLocaleString(), heading: Heading = 'h3' }) {
+export function BarChart({ title, bars, description, formatValue = value => value.toLocaleString(), heading: Heading = 'h3', onBarClick }) {
   const max = bars.reduce((largest, [, count]) => Math.max(largest, count), 0) || 1;
   return (
     <section className="panel report-chart">
       <Heading>{title}</Heading>
       {description && <p className="muted">{description}</p>}
       <ul>
-        {bars.map(([label, count], index) => (
+        {bars.map(([label, count, key], index) => (
           <li key={index}>
-            <span>{label}</span><strong>{formatValue(count)}</strong>
-            <div className="report-bar-track" aria-hidden="true"><span style={{ width: `${count / max * 100}%` }} /></div>
+            {onBarClick ? (
+              <button type="button" className="report-bar-button" onClick={() => onBarClick(key ?? label, label, count)}>
+                <span>{label}</span><strong>{formatValue(count)}</strong>
+                <div className="report-bar-track" aria-hidden="true"><span style={{ width: `${count / max * 100}%` }} /></div>
+              </button>
+            ) : (
+              <>
+                <span>{label}</span><strong>{formatValue(count)}</strong>
+                <div className="report-bar-track" aria-hidden="true"><span style={{ width: `${count / max * 100}%` }} /></div>
+              </>
+            )}
           </li>
         ))}
       </ul>
