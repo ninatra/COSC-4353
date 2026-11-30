@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Icon from '../components/Icon.jsx';
-import { BarChart } from './QueueActivityReport.jsx';
+import {
+  BarChart, CustomerHistory, ServiceDetails, printQueueReport,
+} from './QueueActivityReport.jsx';
 
 const formatMinutes = minutes => minutes?.toFixed(1);
 const BUSINESS_HOUR_START = 7;
@@ -12,6 +14,7 @@ const serviceCategoryStyles = {
   Technology: { icon: 'laptop', tint: 'blue' },
   'Student support': { icon: 'id-card', tint: 'peach' },
 };
+const serviceStyle = service => serviceCategoryStyles[service.category] ?? { icon: 'building-2', tint: 'mint' };
 const localDateValue = date => [
   date.getFullYear(),
   String(date.getMonth() + 1).padStart(2, '0'),
@@ -31,119 +34,42 @@ function formatHour(hour) {
   return new Date(2000, 0, 1, hour).toLocaleTimeString([], { hour: 'numeric' });
 }
 
-function PopularTimesChart({ counts, onHourClick }) {
+function PopularTimesChart({ counts }) {
   const max = Math.max(...counts, 1);
   const peak = Math.max(...counts);
   return (
-    <section className="panel report-chart report-time-chart">
-      <h3>Popular times · 7 AM–10 PM</h3>
+    <div className="panel report-chart">
       {peak ? (
         <div className="popular-times-plot">
-          <div className="popular-times-bars">
+          <ul className="popular-times-bars" role="list">
             {counts.map((count, hour) => (
-              <button
-                type="button"
-                className="popular-times-column"
-                key={hour}
-                aria-label={`Show entries from ${formatHour(hour + BUSINESS_HOUR_START)} to ${formatHour(hour + BUSINESS_HOUR_START + 1)}: ${count}`}
-                onClick={() => onHourClick(hour + BUSINESS_HOUR_START)}
-              >
-                <span className="popular-times-value">{count || ''}</span>
+              <li className="popular-times-column" key={hour}>
+                <span className="sr-only">
+                  {formatHour(hour + BUSINESS_HOUR_START)} to {formatHour(hour + BUSINESS_HOUR_START + 1)}: {count} {count === 1 ? 'entry' : 'entries'}
+                </span>
+                <span className="popular-times-value" aria-hidden="true">{count || ''}</span>
                 <span className="popular-times-track" aria-hidden="true">
                   <span style={{ height: `${count ? Math.max(count / max * 100, 4) : 1}%` }} />
                 </span>
                 <span className="popular-times-hour" aria-hidden="true">{hour % 2 === 0 ? formatHour(hour + BUSINESS_HOUR_START) : ''}</span>
-              </button>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       ) : (
-        <p>No queue entries in this date range.</p>
+        <p>No queue entries match the selected filters.</p>
       )}
-    </section>
-  );
-}
-
-function formatVisitTime(value) {
-  return value ? new Date(value).toLocaleString() : '—';
-}
-
-function ReportEntryDetails({ detail, entries, onClose }) {
-  const dialogRef = useRef(null);
-  const [page, setPage] = useState(1);
-  const pageSize = 15;
-  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize));
-  const start = (page - 1) * pageSize;
-  const visibleEntries = entries.slice(start, start + pageSize);
-  const isCustomers = detail.filter === 'servedCustomers';
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="report-entry-dialog"
-      aria-labelledby="report-entry-title"
-      onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={event => { if (event.target === dialogRef.current) onClose(); }}
-    >
-      <header className="report-entry-detail-header">
-        <div>
-          <h2 id="report-entry-title">{detail.title}</h2>
-          <p className="muted">{entries.length.toLocaleString()} {isCustomers ? 'customers' : 'entries'}</p>
-        </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
-      </header>
-      {visibleEntries.length ? (
-        <ul className="report-entry-list">
-          {visibleEntries.map(entry => (
-            <li key={entry.id} className="report-entry-row">
-              <div className="report-entry-person">
-                <strong>{entry.customer.name}</strong>
-                {entry.ticketId && <span className="muted">{entry.ticketId}</span>}
-              </div>
-              <div className="report-entry-service">{entry.serviceName}</div>
-              <div className="report-entry-facts">
-                <time dateTime={entry.joinedAt}>{formatVisitTime(entry.joinedAt)}</time>
-                <span>{entry.status}{entry.outcome ? ` · ${entry.outcome}` : ''}</span>
-                {!isCustomers && (
-                  <span>
-                    Wait: {entry.waitMinutes == null ? '—' : `${entry.waitMinutes.toFixed(1)} min`}
-                    {entry.serviceMinutes != null && ` · Service: ${entry.serviceMinutes.toFixed(1)} min`}
-                  </span>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>No entries match this selection.</p>
-      )}
-      {pageCount > 1 && (
-        <nav className="report-entry-pagination" aria-label="Entry detail pages">
-          <button type="button" className="btn btn-secondary btn-sm" disabled={page === 1} onClick={() => setPage(current => current - 1)}>Previous</button>
-          <span>Page {page} of {pageCount}</span>
-          <button type="button" className="btn btn-secondary btn-sm" disabled={page === pageCount} onClick={() => setPage(current => current + 1)}>Next</button>
-        </nav>
-      )}
-    </dialog>
+    </div>
   );
 }
 
 export default function Reports() {
   const [report, setReport] = useState(null);
-  const [metrics, setMetrics] = useState(null);
+  const [filteredReport, setFilteredReport] = useState(null);
+  const metrics = filteredReport?.metrics;
   const [error, setError] = useState('');
   const [dateRange, setDateRange] = useState({ from: '', to: '' });
   const [serviceId, setServiceId] = useState('');
-  const [detail, setDetail] = useState(null);
   const today = localDateValue(new Date());
   const isTodaySelected = dateRange.from === today && dateRange.to === today;
   const isAllTimeSelected = !dateRange.from && !dateRange.to;
@@ -152,29 +78,28 @@ export default function Reports() {
     let active = true;
     if (dateRange.from && dateRange.to && dateRange.from > dateRange.to) {
       setReport(null);
-      setMetrics(null);
+      setFilteredReport(null);
       setError('Start date must be on or before end date');
       return () => { active = false; };
     }
 
-    const makeReportPath = (selectedServiceId = '') => {
-      const params = new URLSearchParams();
-      if (dateRange.from) params.set('from', localDateBoundary(dateRange.from));
-      if (dateRange.to) params.set('to', localDateBoundary(dateRange.to, 1));
-      if (selectedServiceId) params.set('serviceId', selectedServiceId);
-      return `/reports/queue-activity${params.size ? `?${params}` : ''}`;
-    };
+    const params = new URLSearchParams();
+    if (dateRange.from) params.set('from', localDateBoundary(dateRange.from));
+    if (dateRange.to) params.set('to', localDateBoundary(dateRange.to, 1));
+    const query = new URLSearchParams(params);
+    if (serviceId) query.set('serviceId', serviceId);
+    const fetchReport = params => api(`/reports/queue-activity${params.size ? `?${params}` : ''}`);
 
     setReport(null);
-    setMetrics(null);
+    setFilteredReport(null);
     setError('');
-    const chartRequest = api(makeReportPath());
-    const metricsRequest = serviceId ? api(makeReportPath(serviceId)) : chartRequest;
-    Promise.all([chartRequest, metricsRequest])
-      .then(([chartData, metricsData]) => {
+    const chartRequest = fetchReport(params);
+    const filteredRequest = serviceId ? fetchReport(query) : chartRequest;
+    Promise.all([chartRequest, filteredRequest])
+      .then(([chartData, filteredData]) => {
         if (active) {
           setReport(chartData);
-          setMetrics(metricsData.metrics);
+          setFilteredReport({ ...filteredData, query, generatedAt: new Date() });
         }
       })
       .catch(err => { if (active) setError(err.message); });
@@ -202,21 +127,21 @@ export default function Reports() {
   const serviceBars = report?.services
     .filter(service => service.joined > 0)
     .sort((a, b) => b.joined - a.joined || a.name.localeCompare(b.name))
-    .map(service => [service.name, service.joined, String(service.id)]);
+    .map(service => [service.name, service.joined]);
 
   const waitBars = report?.services
     .filter(service => service.averageWaitMinutes !== null)
     .sort((a, b) => b.averageWaitMinutes - a.averageWaitMinutes || a.name.localeCompare(b.name))
-    .map(service => [service.name, service.averageWaitMinutes, String(service.id)]);
+    .map(service => [service.name, service.averageWaitMinutes]);
   const outcomeBars = report?.outcomes && [
-    ['Completed', report.outcomes.completed, 'completed'],
-    ['Referred', report.outcomes.referred, 'referred'],
-    ['Unresolved', report.outcomes.unresolved, 'unresolved'],
-    ['Follow-up', report.outcomes['follow-up'], 'follow-up'],
+    ['Completed', report.outcomes.completed],
+    ['Referred', report.outcomes.referred],
+    ['Unresolved', report.outcomes.unresolved],
+    ['Follow-up', report.outcomes['follow-up']],
   ];
   const hasOutcomes = outcomeBars?.some(([, count]) => count > 0);
-  const popularTimeCounts = report
-    ? report.customers.flatMap(customer => customer.visits).reduce((counts, visit) => {
+  const popularTimeCounts = filteredReport
+    ? filteredReport.customers.flatMap(customer => customer.visits).reduce((counts, visit) => {
       const hour = new Date(visit.joinedAt).getHours();
       if (hour >= BUSINESS_HOUR_START && hour < BUSINESS_HOUR_END) {
         counts[hour - BUSINESS_HOUR_START] += 1;
@@ -224,58 +149,10 @@ export default function Reports() {
       return counts;
     }, Array(BUSINESS_HOUR_END - BUSINESS_HOUR_START).fill(0))
     : [];
-  const reportEntries = report
-    ? report.customers.flatMap(customer => customer.visits.map(visit => ({ ...visit, customer })))
-    : [];
-  let detailEntries = reportEntries;
-  if (detail?.scope === 'metrics' && serviceId) {
-    detailEntries = detailEntries.filter(entry => String(entry.serviceId) === serviceId);
-  }
-  if (detail) {
-    switch (detail.filter) {
-      case 'joined':
-        break;
-      case 'servedCustomers': {
-        const served = detailEntries.filter(entry => entry.status === 'served');
-        detailEntries = [...new Map(served.map(entry => [entry.customer.id, entry])).values()];
-        break;
-      }
-      case 'averageWait':
-        detailEntries = detailEntries.filter(entry => entry.status === 'served' && entry.waitMinutes != null);
-        break;
-      case 'averageService':
-        detailEntries = detailEntries.filter(entry => entry.serviceMinutes != null);
-        break;
-      case 'left':
-        detailEntries = detailEntries.filter(entry => entry.status === 'left');
-        break;
-      case 'removed':
-        detailEntries = detailEntries.filter(entry => entry.status === 'removed');
-        break;
-      case 'serviceEntries':
-        detailEntries = detailEntries.filter(entry => String(entry.serviceId) === detail.serviceId);
-        break;
-      case 'serviceWait':
-        detailEntries = detailEntries.filter(entry =>
-          String(entry.serviceId) === detail.serviceId && entry.status === 'served' && entry.waitMinutes != null
-        );
-        break;
-      case 'outcome':
-        detailEntries = detailEntries.filter(entry => entry.status === 'served' && entry.outcome === detail.outcome);
-        break;
-      case 'hour':
-        detailEntries = detailEntries.filter(entry => new Date(entry.joinedAt).getHours() === detail.hour);
-        break;
-      default:
-        detailEntries = [];
-    }
-  }
   const selectedService = report?.services.find(service => String(service.id) === serviceId);
   const selectedServiceStyle = selectedService
-    ? serviceCategoryStyles[selectedService.category] ?? { icon: 'building-2', tint: 'mint' }
+    ? serviceStyle(selectedService)
     : { icon: 'layout-grid', tint: 'blue' };
-  const openMetricDetail = (filter, title) => setDetail({ filter, title, scope: 'metrics' });
-  const openChartDetail = (filter, title, options = {}) => setDetail({ filter, title, scope: 'charts', ...options });
 
   return (
     <>
@@ -308,13 +185,13 @@ export default function Reports() {
             <span>{selectedService?.name ?? 'All services'}</span>
             <Icon name="chevron-down" className="service-filter-chevron" />
           </summary>
-          <div className="report-service-options" role="listbox" aria-label="Filter metrics by service">
+          <div className="report-service-options" role="listbox" aria-label="Filter by service">
             <button type="button" role="option" aria-selected={!serviceId} onClick={event => { setServiceId(''); event.currentTarget.closest('details').open = false; }}>
               <span className="tile tile-sm tint-blue"><Icon name="layout-grid" /></span>
               <span>All services</span>
             </button>
             {report?.services.map(service => {
-              const style = serviceCategoryStyles[service.category] ?? { icon: 'building-2', tint: 'mint' };
+              const style = serviceStyle(service);
               return (
                 <button
                   type="button"
@@ -332,53 +209,71 @@ export default function Reports() {
         </details>
       </div>
       <p className="muted report-period">{periodLabel}</p>
-      <section className="report-summary" aria-label="Queue usage summary" aria-busy={!metrics && !error}>
+      <section className="report-summary" aria-labelledby="queue-metrics-title" aria-busy={!metrics && !error}>
+        <h2 className="report-visualizations-title" id="queue-metrics-title">Queue metrics</h2>
         <dl className="report-summary-primary">
           {[
-            ['joined', 'Queue entries', metrics?.joined.toLocaleString(), 'blue'],
-            ['servedCustomers', 'Customers served', metrics?.customersServed.toLocaleString(), 'mint'],
-          ].map(([filter, label, value, tint]) => (
-            <div key={label} className={`is-${tint}`}>
+            ['Queue entries', metrics?.joined.toLocaleString()],
+            ['Customers served', metrics?.customersServed.toLocaleString()],
+          ].map(([label, value]) => (
+            <div key={label}>
               <dt>{label}</dt>
               <dd className="report-summary-value">
-                <button type="button" className="report-metric-trigger" disabled={!metrics} aria-label={`View ${label.toLowerCase()}`} onClick={() => openMetricDetail(filter, label)}>
-                  {value ?? (metrics ? 'No data' : '—')}
-                </button>
+                {value ?? (metrics ? 'No data' : '—')}
               </dd>
             </div>
           ))}
         </dl>
         <dl className="report-summary-secondary">
           {[
-            ['averageWait', 'Average wait', formatMinutes(metrics?.averageWaitMinutes), 'lilac', 'min'],
-            ['averageService', 'Average service time', formatMinutes(metrics?.averageServiceMinutes), 'peach', 'min'],
-            ['left', 'Left queue', metrics?.left.toLocaleString(), 'sun'],
-            ['removed', 'Removed from queue', metrics?.removed.toLocaleString(), 'blue'],
-          ].map(([filter, label, value, tint, unit]) => (
-            <div key={label} className={`is-${tint}`}>
+            ['Average wait', formatMinutes(metrics?.averageWaitMinutes), 'min'],
+            ['Average service time', formatMinutes(metrics?.averageServiceMinutes), 'min'],
+            ['Left queue', metrics?.left.toLocaleString()],
+            ['Removed from queue', metrics?.removed.toLocaleString()],
+          ].map(([label, value, unit]) => (
+            <div key={label}>
               <dt>{label}</dt>
               <dd className="report-summary-secondary-value">
-                <button type="button" className="report-metric-trigger" disabled={!metrics} aria-label={`View ${label.toLowerCase()}`} onClick={() => openMetricDetail(filter, label)}>
-                  {value ?? (metrics ? 'No data' : '—')}
-                  {value != null && unit && <> <span className="report-metric-unit">{unit}</span></>}
-                </button>
+                {value ?? (metrics ? 'No data' : '—')}
+                {value != null && unit && <> <span className="report-metric-unit">{unit}</span></>}
               </dd>
             </div>
           ))}
         </dl>
       </section>
-      {detail && (
-        <ReportEntryDetails
-          key={`${detail.scope}-${detail.filter}-${detail.serviceId ?? ''}-${detail.hour ?? ''}-${detail.outcome ?? ''}-${serviceId}-${dateRange.from}-${dateRange.to}`}
-          detail={detail}
-          entries={detailEntries}
-          onClose={() => setDetail(null)}
-        />
+      {filteredReport && (
+        <section className="report-service-section" aria-labelledby="service-details-title">
+          <h2 className="report-visualizations-title" id="service-details-title">Service details</h2>
+          {filteredReport.services.length ? (
+            <div className="report-service-cards">
+              {filteredReport.services.map(service => {
+                const { icon, tint } = serviceStyle(service);
+                return (
+                  <details className="panel report-service-card" key={service.id} open={Boolean(serviceId)}>
+                    <summary>
+                      <span className={`tile tile-sm tint-${tint}`}><Icon name={icon} /></span>
+                      <strong>{service.name}</strong>
+                      <Icon name="chevron-down" className="report-service-card-chevron" />
+                    </summary>
+                    <ServiceDetails service={service} />
+                  </details>
+                );
+              })}
+            </div>
+          ) : <p>No services match this report.</p>}
+        </section>
       )}
       {error && <p role="alert">{error}</p>}
-      {serviceBars && (
-        <section className="report-popular-times" aria-label="Popular queue times">
-          <PopularTimesChart counts={popularTimeCounts} onHourClick={hour => openChartDetail('hour', `Entries from ${formatHour(hour)} to ${formatHour(hour + 1)}`, { hour })} />
+      {filteredReport && (
+        <section className="report-visualizations" aria-labelledby="student-history-title">
+          <h2 className="report-visualizations-title" id="student-history-title">Customers queue history</h2>
+          <CustomerHistory customers={filteredReport.customers} />
+        </section>
+      )}
+      {filteredReport && (
+        <section className="report-popular-times" aria-labelledby="popular-times-title">
+          <h2 className="report-visualizations-title" id="popular-times-title">Popular times · 7 AM–10 PM</h2>
+          <PopularTimesChart counts={popularTimeCounts} />
         </section>
       )}
       {serviceBars && (
@@ -390,7 +285,6 @@ export default function Reports() {
                 heading="h3"
                 title="Most popular services"
                 bars={serviceBars}
-                onBarClick={(id, name) => openChartDetail('serviceEntries', `${name} entries`, { serviceId: id })}
               />
             ) : (
               <section className="panel report-chart">
@@ -403,7 +297,6 @@ export default function Reports() {
                 title="Average wait by service"
                 bars={waitBars}
                 formatValue={value => `${formatMinutes(value)} min`}
-                onBarClick={(id, name) => openChartDetail('serviceWait', `${name} measured waits`, { serviceId: id })}
               />
             ) : (
               <section className="panel report-chart">
@@ -415,7 +308,6 @@ export default function Reports() {
               <BarChart
                 title="Served visit outcomes"
                 bars={outcomeBars}
-                onBarClick={(outcome, label) => openChartDetail('outcome', `${label} visits`, { outcome })}
               />
             ) : (
               <section className="panel report-chart">
@@ -425,6 +317,11 @@ export default function Reports() {
             )}
           </div>
         </section>
+      )}
+      {filteredReport && (
+        <div className="report-export-footer">
+          <button type="button" className="btn btn-primary" onClick={() => printQueueReport(filteredReport)}>Export report PDF</button>
+        </div>
       )}
     </>
   );
