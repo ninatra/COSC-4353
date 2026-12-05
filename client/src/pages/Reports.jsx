@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Icon from '../components/Icon.jsx';
+import { useQueues } from '../QueueContext.jsx';
 import {
   BarChart, CustomerHistory, ServiceDetails, printQueueReport,
 } from './QueueActivityReport.jsx';
 
 const formatMinutes = minutes => minutes?.toFixed(1);
-const BUSINESS_HOUR_START = 7;
-const BUSINESS_HOUR_END = 22;
+const BUSINESS_HOUR_START = 6;
+const BUSINESS_HOUR_END = 20;
 const serviceCategoryStyles = {
   Academic: { icon: 'graduation-cap', tint: 'lilac' },
   Financial: { icon: 'landmark', tint: 'sun' },
@@ -26,34 +27,36 @@ function localDateBoundary(value, offsetDays = 0) {
   return new Date(year, month - 1, day + offsetDays).toISOString();
 }
 
-function formatDate(value) {
-  return new Date(`${value}T00:00:00`).toLocaleDateString();
-}
-
 function formatHour(hour) {
   return new Date(2000, 0, 1, hour).toLocaleTimeString([], { hour: 'numeric' });
 }
 
 function PopularTimesChart({ counts }) {
-  const max = Math.max(...counts, 1);
-  const peak = Math.max(...counts);
+  const peak = Math.max(0, ...counts);
   return (
     <div className="panel report-chart">
       {peak ? (
         <div className="popular-times-plot">
           <ul className="popular-times-bars" role="list">
-            {counts.map((count, hour) => (
-              <li className="popular-times-column" key={hour}>
-                <span className="sr-only">
-                  {formatHour(hour + BUSINESS_HOUR_START)} to {formatHour(hour + BUSINESS_HOUR_START + 1)}: {count} {count === 1 ? 'entry' : 'entries'}
-                </span>
-                <span className="popular-times-value" aria-hidden="true">{count || ''}</span>
-                <span className="popular-times-track" aria-hidden="true">
-                  <span style={{ height: `${count ? Math.max(count / max * 100, 4) : 1}%` }} />
-                </span>
-                <span className="popular-times-hour" aria-hidden="true">{hour % 2 === 0 ? formatHour(hour + BUSINESS_HOUR_START) : ''}</span>
-              </li>
-            ))}
+            {counts.map((count, hour) => {
+              const share = count / peak;
+              const traffic = share >= .75 ? 'high' : share >= .5 ? 'moderate' : share >= .25 ? 'light' : 'low';
+
+              return (
+                <li className="popular-times-column" key={hour}>
+                  <span className="sr-only">
+                    {formatHour(hour + BUSINESS_HOUR_START)} to {formatHour(hour + BUSINESS_HOUR_START + 1)}: {count} {count === 1 ? 'entry' : 'entries'}
+                  </span>
+                  <span className="popular-times-value" aria-hidden="true">{count || ''}</span>
+                  <span className="popular-times-track" aria-hidden="true">
+                    {count > 0 && <span data-traffic={traffic} style={{ height: `${Math.max(share * 100, 4)}%` }} />}
+                  </span>
+                  <span className="popular-times-hour" aria-hidden="true">
+                    {hour % 2 === 0 || hour === counts.length - 1 ? formatHour(hour + BUSINESS_HOUR_START) : ''}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : (
@@ -64,15 +67,13 @@ function PopularTimesChart({ counts }) {
 }
 
 export default function Reports() {
+  const { state } = useQueues();
   const [report, setReport] = useState(null);
   const [filteredReport, setFilteredReport] = useState(null);
   const metrics = filteredReport?.metrics;
   const [error, setError] = useState('');
-  const [dateRange, setDateRange] = useState({ from: '', to: '' });
+  const [dateRange, setDateRange] = useState({ from: '', to: '', preset: 'All time' });
   const [serviceId, setServiceId] = useState('');
-  const today = localDateValue(new Date());
-  const isTodaySelected = dateRange.from === today && dateRange.to === today;
-  const isAllTimeSelected = !dateRange.from && !dateRange.to;
 
   useEffect(() => {
     let active = true;
@@ -106,24 +107,26 @@ export default function Reports() {
     return () => { active = false; };
   }, [dateRange, serviceId]);
 
-  function showToday() {
-    const today = localDateValue(new Date());
-    setDateRange({ from: today, to: today });
+  function selectDatePreset(preset) {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = today.getMonth();
+    const day = today.getDate();
+    const starts = {
+      Today: today,
+      Yesterday: new Date(year, month, day - 1),
+      'This week': new Date(year, month, day - (today.getDay() + 6) % 7),
+      'This month': new Date(year, month, 1),
+      'Last 30 days': new Date(year, month, day - 29),
+    };
+    const start = starts[preset];
+    setDateRange({
+      from: start ? localDateValue(start) : '',
+      to: start ? localDateValue(preset === 'Yesterday' ? start : today) : '',
+      preset,
+    });
   }
 
-  function showAllTime() {
-    setDateRange({ from: '', to: '' });
-  }
-
-  const periodLabel = dateRange.from && dateRange.to
-    ? dateRange.from === dateRange.to
-      ? `Showing activity for ${formatDate(dateRange.from)}`
-      : `Showing activity from ${formatDate(dateRange.from)} to ${formatDate(dateRange.to)}`
-    : dateRange.from
-      ? `Showing activity since ${formatDate(dateRange.from)}`
-      : dateRange.to
-        ? `Showing activity through ${formatDate(dateRange.to)}`
-        : 'Showing all-time activity';
   const serviceBars = report?.services
     .filter(service => service.joined > 0)
     .sort((a, b) => b.joined - a.joined || a.name.localeCompare(b.name))
@@ -149,11 +152,6 @@ export default function Reports() {
       return counts;
     }, Array(BUSINESS_HOUR_END - BUSINESS_HOUR_START).fill(0))
     : [];
-  const selectedService = report?.services.find(service => String(service.id) === serviceId);
-  const selectedServiceStyle = selectedService
-    ? serviceStyle(selectedService)
-    : { icon: 'layout-grid', tint: 'blue' };
-
   return (
     <>
       <p className="eyebrow">Administrator</p>
@@ -165,7 +163,7 @@ export default function Reports() {
             type="date"
             value={dateRange.from}
             max={dateRange.to || undefined}
-            onChange={event => setDateRange(range => ({ ...range, from: event.target.value }))}
+            onChange={event => setDateRange(range => ({ ...range, from: event.target.value, preset: null }))}
           />
         </label>
         <label>
@@ -174,47 +172,52 @@ export default function Reports() {
             type="date"
             value={dateRange.to}
             min={dateRange.from || undefined}
-            onChange={event => setDateRange(range => ({ ...range, to: event.target.value }))}
+            onChange={event => setDateRange(range => ({ ...range, to: event.target.value, preset: null }))}
           />
         </label>
-        <button type="button" className={`btn ${isTodaySelected ? 'btn-primary' : 'btn-secondary'} btn-sm`} aria-pressed={isTodaySelected} onClick={showToday}>Today</button>
-        <button type="button" className={`btn ${isAllTimeSelected ? 'btn-primary' : 'btn-secondary'} btn-sm`} aria-pressed={isAllTimeSelected} onClick={showAllTime}>All time</button>
-        <details className="report-service-filter">
-          <summary aria-label={`Service filter: ${selectedService?.name ?? 'All services'}`}>
-            <span className={`tile tile-sm tint-${selectedServiceStyle.tint}`}><Icon name={selectedServiceStyle.icon} /></span>
-            <span>{selectedService?.name ?? 'All services'}</span>
-            <Icon name="chevron-down" className="service-filter-chevron" />
-          </summary>
-          <div className="report-service-options" role="listbox" aria-label="Filter by service">
-            <button type="button" role="option" aria-selected={!serviceId} onClick={event => { setServiceId(''); event.currentTarget.closest('details').open = false; }}>
-              <span className="tile tile-sm tint-blue"><Icon name="layout-grid" /></span>
-              <span>All services</span>
-            </button>
-            {report?.services.map(service => {
-              const style = serviceStyle(service);
-              return (
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={String(service.id) === serviceId}
-                  key={service.id}
-                  onClick={event => { setServiceId(String(service.id)); event.currentTarget.closest('details').open = false; }}
-                >
-                  <span className={`tile tile-sm tint-${style.tint}`}><Icon name={style.icon} /></span>
-                  <span>{service.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </details>
+        {['Today', 'Yesterday', 'This week', 'This month', 'Last 30 days', 'All time'].map(preset => (
+          <button
+            key={preset}
+            type="button"
+            className={`btn ${dateRange.preset === preset ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+            aria-pressed={dateRange.preset === preset}
+            onClick={() => selectDatePreset(preset)}
+          >
+            {preset}
+          </button>
+        ))}
       </div>
-      <p className="muted report-period">{periodLabel}</p>
+      <div className="report-service-controls">
+        <label className="report-service-select">
+          Service
+          <span className="report-service-select-input">
+            <select value={serviceId} onChange={event => setServiceId(event.target.value)}>
+              <option value="">All services</option>
+              {state.services.map(service => (
+                <option key={service.id} value={service.id}>{service.name}</option>
+              ))}
+            </select>
+            <Icon name="chevron-down" />
+          </span>
+        </label>
+        <button
+          type="button"
+          className="btn btn-danger-outline btn-sm"
+          disabled={!serviceId && dateRange.preset === 'All time'}
+          onClick={() => {
+            selectDatePreset('All time');
+            setServiceId('');
+          }}
+        >
+          Clear all filters
+        </button>
+      </div>
       <section className="report-summary" aria-labelledby="queue-metrics-title" aria-busy={!metrics && !error}>
         <h2 className="report-visualizations-title" id="queue-metrics-title">Queue metrics</h2>
         <dl className="report-summary-primary">
           {[
             ['Queue entries', metrics?.joined.toLocaleString()],
-            ['Customers served', metrics?.customersServed.toLocaleString()],
+            ['Served visits', metrics?.served.toLocaleString()],
           ].map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
@@ -265,14 +268,8 @@ export default function Reports() {
       )}
       {error && <p role="alert">{error}</p>}
       {filteredReport && (
-        <section className="report-visualizations" aria-labelledby="student-history-title">
-          <h2 className="report-visualizations-title" id="student-history-title">Customers queue history</h2>
-          <CustomerHistory customers={filteredReport.customers} />
-        </section>
-      )}
-      {filteredReport && (
         <section className="report-popular-times" aria-labelledby="popular-times-title">
-          <h2 className="report-visualizations-title" id="popular-times-title">Popular times · 7 AM–10 PM</h2>
+          <h2 className="report-visualizations-title" id="popular-times-title">Popular time</h2>
           <PopularTimesChart counts={popularTimeCounts} />
         </section>
       )}
@@ -316,6 +313,12 @@ export default function Reports() {
               </section>
             )}
           </div>
+        </section>
+      )}
+      {filteredReport && (
+        <section className="report-visualizations" aria-labelledby="student-history-title">
+          <h2 className="report-visualizations-title" id="student-history-title">Customers queue history</h2>
+          <CustomerHistory customers={filteredReport.customers} />
         </section>
       )}
       {filteredReport && (

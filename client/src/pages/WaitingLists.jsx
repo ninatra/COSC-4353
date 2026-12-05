@@ -48,6 +48,7 @@ export default function WaitingLists() {
   }
 
   const line = queueOf(state, service.id);
+  const pendingVisits = state.pendingVisits.filter(visit => String(visit.serviceId) === String(service.id));
 
   async function moveVisitor(entryId, targetIndex, previousIds = line.map(v => v.entryId)) {
     if (saving || targetIndex < 0 || targetIndex >= previousIds.length) return;
@@ -148,21 +149,26 @@ export default function WaitingLists() {
             <span>{service.expectedDuration} min per visit</span>
           </p>
         </div>
-        <button type="button" className="btn btn-primary" id="serve-next" onClick={handleStartService} disabled={!line.length || saving}>
+        {line.length > 0 && <button type="button" className="btn btn-primary" id="serve-next" onClick={handleStartService} disabled={saving}>
           <Icon name="circle-check" />
-          Start service{line.length ? ` · ${line[0].id}` : ''}
-        </button>
+          Start service · {line[0].id}
+        </button>}
       </div>
 
-      {state.pendingVisits.some(visit => String(visit.serviceId) === service.id) && (
-        <section className="panel" aria-label="Visits awaiting completion">
-          <h2>Visits awaiting completion</h2>
-          {state.pendingVisits.filter(visit => String(visit.serviceId) === service.id).map(visit => (
-            <div className="history-results-head" key={visit.entryId}>
-              <span>{visit.name} · {visit.id}</span>
-              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => handleOpenCompletion(visit)}>Open completion form</button>
-            </div>
-          ))}
+      {pendingVisits.length > 0 && (
+        <section className="qlist" aria-labelledby="visits-in-service">
+          <h3 id="visits-in-service">In service</h3>
+          <ul className="active-visits">
+            {pendingVisits.map(visit => (
+              <li key={visit.entryId}>
+                <div>
+                  <span className="qname">{visit.name}</span>
+                  <div className="qmeta mono">{visit.id}</div>
+                </div>
+                <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => handleOpenCompletion(visit)}>Complete visit</button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -271,7 +277,7 @@ export default function WaitingLists() {
             </li>
           ))}
         </ol>
-      ) : (
+      ) : pendingVisits.length === 0 && (
         <EmptyState
           icon="users"
           title="Nobody is waiting"

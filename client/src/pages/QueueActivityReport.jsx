@@ -9,7 +9,8 @@ const outcomeMetrics = [
   ['completed', 'Completed'], ['referred', 'Referred'], ['unresolved', 'Unresolved'], ['follow-up', 'Follow-up'],
 ];
 const formatMinutes = value => value === null ? '—' : `${value.toFixed(1)} min`;
-const formatDate = value => value ? new Date(value).toLocaleString() : '—';
+const entryDateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
+const formatDate = value => value ? entryDateTime.format(new Date(value)) : '—';
 
 export function BarChart({ title, bars, description, formatValue = value => value.toLocaleString(), heading: Heading = 'h3' }) {
   const max = bars.reduce((largest, [, count]) => Math.max(largest, count), 0) || 1;
@@ -74,8 +75,7 @@ export function CustomerHistory({ customers }) {
                         {visit.endedAt && <small><span className="muted">Ended</span> {formatDate(visit.endedAt)}</small>}
                       </td>
                       <td data-label="Status">
-                        <StatusLabel status={visit.status} />
-                        {visit.outcome && <small><StatusLabel status={visit.outcome} /></small>}
+                        <StatusLabel status={visit.outcome || visit.status} />
                       </td>
                       <td data-label="Wait">{formatMinutes(visit.waitMinutes)}</td>
                     </tr>

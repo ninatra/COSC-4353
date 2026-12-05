@@ -2,6 +2,7 @@ import { addVisitDateRange } from '../utils/visitDates.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../AuthContext.jsx';
 import EmptyState from '../components/EmptyState.jsx';
+import ServiceFilter from '../components/ServiceFilter.jsx';
 import ServiceTile from '../components/ServiceTile.jsx';
 import Icon from '../components/Icon.jsx';
 import StatusLabel from '../components/StatusLabel.jsx';
@@ -128,14 +129,7 @@ function AdminHistory({ state }) {
 
   return (
     <div>
-      <div className="qtabs history-service-tabs" role="group" aria-label="Filter by service">
-        {[{ id: '', name: 'All services' }, ...state.services].map(service => (
-          <button type="button" className="qtab" key={service.id} aria-pressed={filters.serviceId === service.id} onClick={() => change('serviceId', service.id)}>
-            {service.id ? <ServiceTile service={service} /> : <span className="tile tint-blue" aria-hidden="true"><Icon name="layout-grid" /></span>}
-            {service.name}
-          </button>
-        ))}
-      </div>
+      <ServiceFilter services={state.services} serviceId={filters.serviceId} onChange={id => change('serviceId', id)} />
       <div className={`history-filters panel${filters.period === 'custom' ? ' history-filters-custom' : ''}`}>
         <label>Date range<select value={filters.period} onChange={e => change('period', e.target.value)}>
           <option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">Last 7 days</option><option value="all">All dates</option><option value="custom">Custom range</option>
