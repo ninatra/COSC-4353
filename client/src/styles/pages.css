@@ -191,11 +191,16 @@
 .details dd.small { font-family: var(--sans); font-size: 16px; font-weight: 600; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
 .join-panel h2 { font-size: 21px; }
+.details > .detail-notes { grid-column: 1 / -1; margin-top: -1px; padding-inline-end: 0; border-top: 1px solid var(--border); }
+.detail-notes dt { color: var(--bad); font-size: 16px; font-weight: 700; }
+.detail-notes dd { font-family: var(--sans); font-size: 16px; font-weight: 400; overflow-wrap: anywhere; }
 .detail-side { display: grid; gap: 30px; align-content: start; }
 .join-panel p { color: var(--muted); font-size: 15px; margin: 8px 0 20px; }
 .join-panel .btn { width: 100%; }
-.visit-planner h2 { font-size: 21px; }
-.visit-planner .visit-window { margin-top: 6px; font-weight: 600; }
+.visit-planner { border-color: var(--ticket); border-top-width: 4px; background: var(--t-blue-bg); }
+.visit-planner h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; }
+.visit-planner h2 .lucide { flex: none; color: var(--t-blue-ink); }
+.visit-planner .visit-window { margin-top: 10px; font-size: 20px; font-weight: 700; }
 .visit-planner .hint { margin-top: 12px; }
 .mini-line { display: flex; gap: 6px; align-items: center; margin: 0 0 20px; flex-wrap: wrap; }
 .mini-line .p { width: 14px; height: 14px; border-radius: 50%; background: var(--border-strong); }

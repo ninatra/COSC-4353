@@ -165,18 +165,18 @@ export default function ServiceDetail() {
               <dd className="small">{service.contact}</dd>
             </div>
           )}
+          {service.instructions && (
+            <div className="detail-notes">
+              <dt>Instructions</dt>
+              <dd>{service.instructions}</dd>
+            </div>
+          )}
         </dl>
         <div className="detail-side">
           <div className="panel join-panel">
             {panel}
           </div>
           {service.isOpen && <BestTimeToVisit key={service.id} serviceId={service.id} liveWait={wait} />}
-          {service.instructions && (
-            <div className="service-instructions">
-              <strong>Notes</strong>
-              <p>{service.instructions}</p>
-            </div>
-          )}
         </div>
       </div>
     </>

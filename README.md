@@ -7,7 +7,8 @@ QueueSmart also gives administrators the tools they need to organize their servi
 ## Features
 
 - Join available service queues
-- View queue position and estimated wait time
+- View queue position and wait estimates based on recent visits when enough data is available
+- Find recommended quieter times on open service pages
 - Track queue progress and receive status updates
 - Receive in-app notifications for queue updates and status changes
 - Leave a queue when service is no longer needed
@@ -16,6 +17,7 @@ QueueSmart also gives administrators the tools they need to organize their servi
 - Monitor active queues and reorder waiting visitors with buttons or drag and drop
 - Record visit issues, outcomes, and notes when serving a visitor
 - Search and filter visit history by service, date, and status, with pagination
+- Export a filtered queue activity report as a PDF
 - Organize and oversee service activity from one place
 
 ## How It Works
@@ -37,6 +39,20 @@ Users can browse available services, join a queue, and track their position and 
 ### Administrators
 
 Administrators can create and maintain services, manage active queues, monitor queue activity, and oversee the users waiting for service. They can open or close queues, reorder visitors, remove visitors, and complete visits with an outcome and optional issue/notes. Admin history supports service and date filters, search, status filters, and pagination. Served visit details can be edited; left and removed visits allow notes-only edits.
+
+## Smart Wait Estimates
+
+Open **Services** and select **View service** on an open service. The **Best time to visit** card recommends a quieter one-hour window in Central Time and compares the typical wait in that window with the current estimate. The card shows a message when there are too few visits to make a recommendation.
+
+Look for **Based on recent visits** on service cards, service details, and your queue ticket when an estimate uses historical visit durations.
+
+## Queue Activity Report
+
+1. Sign in as an administrator and open **Reports** (`/admin/reports`).
+2. Choose a date range and service. The date filter uses the date each customer joined the queue.
+3. Select **Export report PDF**, then choose **Save as PDF** in the browser print dialog. React formats the filtered data as HTML, and the browser generates the PDF.
+
+The PDF includes queue totals, visit outcomes, average wait and service times, service details, and queue entries grouped by customer. Durations are displayed in minutes to two decimal places. Only authenticated administrators can access and export reports through the application.
 
 ## Getting Started
 
@@ -85,13 +101,13 @@ Useful commands:
 - **In-app notifications:** users receive join confirmation, Almost ready at position 2, You’re next at position 1, and served/left/removed notices. Admin bell alerts cover first visitors and full queues; routine joins appear in activity history. No email/SMS is sent.
 - **Repeat alerts:** moving from position 3 or farther back to 2 sends Almost ready again; moving from position 2 or farther back to 1 sends You’re next again. Unchanged positions and backward moves do not trigger alerts. Profile notification preferences still apply.
 - **Queue management:** admins complete visits with an outcome and optional issue/notes, reorder with drag-and-drop or arrows, and remove visitors with an optional reason. Manual order takes precedence over ticket priority and arrival time; new visitors append after manual reordering.
-- **Reports:** Admins can view usage charts, service details and queue activity, and searchable customer participation history. Filters use the queue join date. Admins click **Start service** to stop the wait timer and **Open completion form** to stop the service timer. Service time requires both timestamps. Summary, service, and participation data can be downloaded as CSV files.
+- **Reports:** Administrators can view queue metrics, usage charts, service details, and searchable customer queue entries. **Start service** records the end of the wait, and opening the **Complete visit** form records the end of service. Service duration requires both timestamps.
 - **History:** admins browse 15 visits per page, defaulting to All dates, with service tabs, date range, status, outcome, and student/ticket search. All entries support editing; left/removed visits allow notes only.
 
 ## Back End (A3)
 
 - **Stack:** Node.js with Express 5 (REST API), Prisma with SQLite, bcryptjs for password hashing and JWT for login sessions. Tests use Node's built-in test runner.
-- **Modules:** authentication (`/api/auth`), service management (`/api/services`), queue management with wait-time estimates (`/api/queues`), notifications (`/api/notifications`) and history (`/api/history`). Business rules live in `server/src/logic/`; input validation lives in `server/src/validation/`.
+- **Modules:** authentication (`/api/auth`), service management (`/api/services`), queue management with wait-time estimates (`/api/queues`), notifications (`/api/notifications`), history (`/api/history`), and administrator reports (`/api/reports`). Business rules live in `server/src/logic/`; input validation lives in `server/src/validation/`.
 - **Tests:** `npm test -w server` runs unit, API, raw-SQL validation, migration/backup/rollback, seed, and process-restart persistence tests against isolated databases. `npm run test:coverage -w server` includes both `server/src/**/*.js` and `server/prisma/**/*.js` and fails if aggregate line, branch, or function coverage falls below **80%**. The existing GitHub Actions workflow runs this coverage gate on pull requests and pushes to main.
 - **Persistence test:** `cd server` then `node --test test/persistence.test.js` verifies registration, profile/email changes, service edits, queue tickets, history, and notification changes remain retrievable across separate requests and API process restarts, using an isolated SQLite database.
 
@@ -117,15 +133,13 @@ client/   React web app (Vite)
   src/QueueContext  Shared API-backed service/queue state
 server/   Express REST API
   prisma/           Database schema and demo data
-  src/routes/       API endpoints (auth, services, queues, notifications, history)
+  src/routes/       API endpoints (auth, services, queues, notifications, history, reports)
   src/logic/        Queue, notification and history rules
   src/validation/   Input checks for each module
   test/             Unit and route tests
   src/middleware/   Login and role checks
-docs/     Design documents and the build roadmap
+docs/     Design documents
 ```
-
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the features still to build.
 
 ## Project Goal
 
