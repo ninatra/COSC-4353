@@ -3,10 +3,9 @@ import { api } from '../api.js';
 import Icon from '../components/Icon.jsx';
 import { useQueues } from '../QueueContext.jsx';
 import {
-  BarChart, CustomerHistory, ServiceDetails, printQueueReport,
+  BarChart, CustomerHistory, ServiceDetails, formatReportMinutes, printQueueReport,
 } from './QueueActivityReport.jsx';
 
-const formatMinutes = minutes => minutes?.toFixed(1);
 const BUSINESS_HOUR_START = 6;
 const BUSINESS_HOUR_END = 20;
 const serviceCategoryStyles = {
@@ -213,7 +212,7 @@ export default function Reports() {
         </button>
       </div>
       <section className="report-summary" aria-labelledby="queue-metrics-title" aria-busy={!metrics && !error}>
-        <h2 className="report-visualizations-title" id="queue-metrics-title">Queue metrics</h2>
+        <h2 className="report-visualizations-title" id="queue-metrics-title">Queue Metrics</h2>
         <dl className="report-summary-primary">
           {[
             ['Queue entries', metrics?.joined.toLocaleString()],
@@ -222,22 +221,22 @@ export default function Reports() {
             <div key={label}>
               <dt>{label}</dt>
               <dd className="report-summary-value">
-                {value ?? (metrics ? 'No data' : '—')}
+                {value ?? '—'}
               </dd>
             </div>
           ))}
         </dl>
         <dl className="report-summary-secondary">
           {[
-            ['Average wait', formatMinutes(metrics?.averageWaitMinutes), 'min'],
-            ['Average service time', formatMinutes(metrics?.averageServiceMinutes), 'min'],
+            ['Average wait', formatReportMinutes(metrics?.averageWaitMinutes), 'min'],
+            ['Average service time', formatReportMinutes(metrics?.averageServiceMinutes), 'min'],
             ['Left queue', metrics?.left.toLocaleString()],
             ['Removed from queue', metrics?.removed.toLocaleString()],
           ].map(([label, value, unit]) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd className="report-summary-secondary-value">
-                {value ?? (metrics ? 'No data' : '—')}
+                {value ?? '—'}
                 {value != null && unit && <> <span className="report-metric-unit">{unit}</span></>}
               </dd>
             </div>
@@ -246,7 +245,7 @@ export default function Reports() {
       </section>
       {filteredReport && (
         <section className="report-service-section" aria-labelledby="service-details-title">
-          <h2 className="report-visualizations-title" id="service-details-title">Service details</h2>
+          <h2 className="report-visualizations-title" id="service-details-title">Service Details</h2>
           {filteredReport.services.length ? (
             <div className="report-service-cards">
               {filteredReport.services.map(service => {
@@ -269,13 +268,13 @@ export default function Reports() {
       {error && <p role="alert">{error}</p>}
       {filteredReport && (
         <section className="report-popular-times" aria-labelledby="popular-times-title">
-          <h2 className="report-visualizations-title" id="popular-times-title">Popular time</h2>
+          <h2 className="report-visualizations-title" id="popular-times-title">Popular Times</h2>
           <PopularTimesChart counts={popularTimeCounts} />
         </section>
       )}
       {serviceBars && (
         <section className="report-visualizations" aria-label="Queue breakdown">
-          <h2 className="report-visualizations-title">Queue breakdown</h2>
+          <h2 className="report-visualizations-title">Queue Breakdown</h2>
           <div className="report-content report-breakdown-grid">
             {serviceBars.length ? (
               <BarChart
@@ -293,7 +292,7 @@ export default function Reports() {
               <BarChart
                 title="Average wait by service"
                 bars={waitBars}
-                formatValue={value => `${formatMinutes(value)} min`}
+                formatValue={value => `${formatReportMinutes(value)} min`}
               />
             ) : (
               <section className="panel report-chart">
@@ -317,7 +316,7 @@ export default function Reports() {
       )}
       {filteredReport && (
         <section className="report-visualizations" aria-labelledby="student-history-title">
-          <h2 className="report-visualizations-title" id="student-history-title">Customers queue history</h2>
+          <h2 className="report-visualizations-title" id="student-history-title">Customers Queue Entries</h2>
           <CustomerHistory customers={filteredReport.customers} />
         </section>
       )}

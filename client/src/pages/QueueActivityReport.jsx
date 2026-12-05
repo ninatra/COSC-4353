@@ -8,7 +8,8 @@ const statusMetrics = [
 const outcomeMetrics = [
   ['completed', 'Completed'], ['referred', 'Referred'], ['unresolved', 'Unresolved'], ['follow-up', 'Follow-up'],
 ];
-const formatMinutes = value => value === null ? '—' : `${value.toFixed(1)} min`;
+export const formatReportMinutes = value => value?.toFixed(2);
+const formatMinutes = value => value == null ? '—' : `${formatReportMinutes(value)} min`;
 const entryDateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 const formatDate = value => value ? entryDateTime.format(new Date(value)) : '—';
 
@@ -164,17 +165,18 @@ export function printQueueReport(report) {
     ['Generated on (UTC)', printDate(generatedAt)],
   ];
   const totals = [
-    ...queueActivityFields.map(([key, label]) => [label, metrics[key]]),
-    ['Average service time (minutes)', metrics.averageServiceMinutes],
+    ...queueActivityFields.map(([key, label]) => [label, key === 'averageWaitMinutes' ? formatReportMinutes(metrics[key]) : metrics[key]]),
+    ['Average service time (minutes)', formatReportMinutes(metrics.averageServiceMinutes)],
     ['Unique customers', metrics.customers],
     ['Unique customers served', metrics.customersServed],
     ...outcomeMetrics.map(([key, label]) => [`Outcome: ${label}`, outcomes[key]]),
   ];
   const serviceDetails = services.map(service => `
     <h3>${escapeHtml(service.name)}</h3>
-    ${printFields(serviceExportFields.filter(([key]) => key !== 'name').map(([key, label]) => [label, service[key]]))}
+    ${printFields(serviceExportFields.filter(([key]) => key !== 'name').map(([key, label]) => [
+      label, key === 'expectedDuration' || key === 'averageWaitMinutes' ? formatReportMinutes(service[key]) : service[key],
+    ]))}
   `).join('');
-  const minutes = value => value?.toFixed(1);
   const history = customers.map(customer => `
     <h3>${escapeHtml(customer.name)}</h3>
     <p class="customer">ID ${escapeHtml(customer.id)} · ${escapeHtml(customer.email)}</p>
@@ -182,7 +184,7 @@ export function printQueueReport(report) {
       ['Service', 'Ticket', 'Joined (UTC)', 'Ended (UTC)', 'Status', 'Outcome', 'Wait (min)', 'Service (min)'],
       customer.visits.map(visit => [
         visit.serviceName, visit.ticketId, printDate(visit.joinedAt), printDate(visit.endedAt),
-        visit.status, visit.outcome, minutes(visit.waitMinutes), minutes(visit.serviceMinutes),
+        visit.status, visit.outcome, formatReportMinutes(visit.waitMinutes), formatReportMinutes(visit.serviceMinutes),
       ]),
     )}
   `).join('');
@@ -246,7 +248,7 @@ function ServiceDetailFields({ service, fields }) {
         const priority = key === 'priority' ? value?.toLowerCase() : null;
         let displayValue = value ?? { queueStatus: 'No queue', maxCapacity: 'Unlimited' }[key] ?? '—';
         if (key === 'queueStatus' && value) displayValue = <StatusLabel status={value.toLowerCase()} />;
-        if (key === 'expectedDuration' && value != null) displayValue = `${value} min`;
+        if (key === 'expectedDuration') displayValue = formatMinutes(value);
         if (priority) displayValue = priority.charAt(0).toUpperCase() + priority.slice(1);
 
         return (
