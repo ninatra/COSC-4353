@@ -33,6 +33,41 @@ function upsertAccount(db, { email, name, passwordHash, role = 'USER' }) {
   });
 }
 
+async function seedVisitPlanningHistory(service, passwordHash) {
+  const lastTuesday = new Date();
+  const daysBack = (lastTuesday.getUTCDay() + 5) % 7 || 7;
+  lastTuesday.setUTCDate(lastTuesday.getUTCDate() - daysBack);
+  lastTuesday.setUTCHours(20, 15, 0, 0);
+
+  // Repeat the quiet window across several weeks so a new demo has enough samples.
+  const waits = [7, 9, 12, 8, 11, 10];
+  for (const [week, wait] of waits.entries()) {
+    const joinedAt = new Date(lastTuesday.getTime() - week * 7 * 86400000);
+    const servedAt = new Date(joinedAt.getTime() + wait * 60000);
+    const completionOpenedAt = new Date(servedAt.getTime() + (8 + week % 2) * 60000);
+    const completedAt = new Date(completionOpenedAt.getTime() + 60000);
+    await prisma.$transaction(async db => {
+      const visitor = await upsertAccount(db, {
+        email: `demo-planner-${week + 1}@queuesmart.dev`, name: `Demo Planner Visitor ${week + 1}`, passwordHash,
+      });
+      const existing = await db.queueEntry.findFirst({
+        where: { userId: visitor.id, ...serviceFilter(service.id), history: { is: { status: 'SERVED', problem: 'Demo visit planning' } } },
+        select: { id: true },
+      });
+      if (existing) {
+        await db.queueEntry.update({ where: { id: existing.id }, data: { joinedAt } });
+        await db.history.update({ where: { entryId: existing.id }, data: { servedAt, completionOpenedAt, completedAt } });
+      } else {
+        const entry = await createVisit(db, {
+          userId: visitor.id, serviceId: service.id, status: 'SERVED', joinedAt, servedAt, completionOpenedAt, completedAt,
+          outcome: 'completed', problem: 'Demo visit planning',
+        });
+        await db.queueEntry.update({ where: { id: entry.id }, data: { ticketId: formatTicketId(service.name, entry.id) } });
+      }
+    });
+  }
+}
+
 async function main() {
   const passwordHash = await bcrypt.hash('password123', 10);
 
@@ -235,6 +270,9 @@ async function main() {
     }
   }
   console.log(`Added ${historyAdded} sample history visits across today and previous days.`);
+
+  const itDesk = await prisma.service.findFirst({ where: { name: 'IT Help Desk' }, orderBy: { id: 'asc' } });
+  if (itDesk) await seedVisitPlanningHistory(itDesk, passwordHash);
 
   console.log(`Added ${added} demo visitors.`);
   console.log('Seeded demo data. Log in with admin@queuesmart.dev or user@queuesmart.dev / password123');

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validateService, parseServiceId } from '../validation/service.js';
 import { prisma } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { bestVisitTime, visitHistoryDays } from '../logic/visitRecommendations.js';
 
 import { serviceView, serviceFilter } from '../logic/entries.js';
 
@@ -14,6 +15,27 @@ router.get('/', async (req, res) => {
     orderBy: { id: 'asc' }, include: { queue: true },
   });
   res.json({ services: services.map(serviceView) });
+});
+
+router.get('/:id/best-time', async (req, res) => {
+  const id = parseServiceId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'Service ID must be a positive integer' });
+  const service = await prisma.service.findUnique({
+    where: { id }, select: { hours: true, queue: { select: { id: true, status: true } } },
+  });
+  if (!service) return res.status(404).json({ error: 'Service not found' });
+  if (service.queue?.status !== 'OPEN') return res.json({ recommendation: null });
+
+  const now = new Date();
+  const since = new Date(now.getTime() - visitHistoryDays * 86400000);
+  const visits = await prisma.history.findMany({
+    where: {
+      status: 'SERVED', completionPending: false, servedAt: { not: null }, completedAt: { lte: now },
+      entry: { queueId: service.queue.id, joinedAt: { gte: since, lte: now } },
+    },
+    select: { servedAt: true, completedAt: true, entry: { select: { joinedAt: true } } },
+  });
+  res.json({ recommendation: bestVisitTime(visits, service.hours) });
 });
 
 router.post('/', requireRole('ADMIN'), async (req, res) => {

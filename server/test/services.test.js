@@ -182,6 +182,50 @@ describe('services API', () => {
     assert.equal((await app.request('GET', '/services')).status, 401);
   });
 
+  test('recommends the best supported recent wait window within the service hours', async () => {
+    const { service } = (await create({ hours: 'Tue, 8:00 AM-5:00 PM' })).body;
+    const { service: other } = (await create()).body;
+    const pastVisitor = await app.account();
+    const auth = { token: alice.token };
+    const route = `/services/${service.id}/best-time`;
+    assert.equal((await app.request('GET', route)).status, 401);
+    assert.equal((await app.request('GET', '/services/abc/best-time', auth)).status, 400);
+    assert.equal((await app.request('GET', '/services/99999/best-time', auth)).status, 404);
+    assert.deepEqual((await app.request('GET', route, auth)).body, { recommendation: null });
+
+    const tuesday = new Date();
+    tuesday.setUTCDate(tuesday.getUTCDate() - ((tuesday.getUTCDay() + 5) % 7 || 7));
+    tuesday.setUTCHours(19, 15, 0, 0);
+    const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: '2-digit', hourCycle: 'h23' }).format(tuesday));
+    const visit = (queueId, joinedAt, wait, history = {}) => {
+      const servedAt = new Date(joinedAt.getTime() + wait * 60000);
+      return app.prisma.queueEntry.create({ data: {
+        queueId, userId: pastVisitor.user.id, joinedAt, status: 'SERVED',
+        history: { create: { status: 'SERVED', servedAt, completedAt: new Date(servedAt.getTime() + 60000), ...history } },
+      } });
+    };
+    for (const wait of [7, 60, 9]) await visit(service.queueId, tuesday, wait);
+    const anotherHour = new Date(tuesday.getTime() - 3600000);
+    for (const wait of [20, 15, 30]) await visit(service.queueId, anotherHour, wait);
+    const beforeOpening = new Date(tuesday.getTime() - 10 * 3600000);
+    for (let index = 0; index < 3; index += 1) await visit(service.queueId, beforeOpening, 1);
+    await visit(service.queueId, tuesday, 1, { completionPending: true });
+    await visit(service.queueId, tuesday, 1, { servedAt: null });
+    await visit(service.queueId, tuesday, -1);
+    await visit(service.queueId, new Date(tuesday.getTime() - 70 * 86400000), 1);
+    await visit(other.queueId, tuesday, 1);
+
+    assert.deepEqual((await app.request('GET', route, auth)).body, {
+      recommendation: { weekday: 'Tue', hour, medianWaitMinutes: 9, sampleCount: 3 },
+    });
+    assert.deepEqual((await app.request('GET', `/services/${other.id}/best-time`, auth)).body, { recommendation: null });
+
+    await app.request('PUT', `/services/${service.id}`, { token: admin.token, body: { hours: 'Contact the desk' } });
+    assert.equal((await app.request('GET', route, auth)).body.recommendation.medianWaitMinutes, 1);
+    await app.request('PUT', `/services/${service.id}`, { token: admin.token, body: { isOpen: false } });
+    assert.deepEqual((await app.request('GET', route, auth)).body, { recommendation: null });
+  });
+
   test("a service with visit history can't be deleted", async () => {
     const { id } = (await create()).body.service;
     await app.request('POST', `/queues/${id}/join`, { token: alice.token });

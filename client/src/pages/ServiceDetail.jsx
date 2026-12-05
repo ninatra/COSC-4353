@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
+import BestTimeToVisit from '../components/BestTimeToVisit.jsx';
 import CrowdMeter from '../components/CrowdMeter.jsx';
 import Icon from '../components/Icon.jsx';
 import ServiceTile from '../components/ServiceTile.jsx';
@@ -169,6 +170,7 @@ export default function ServiceDetail() {
           <div className="panel join-panel">
             {panel}
           </div>
+          {service.isOpen && <BestTimeToVisit key={service.id} serviceId={service.id} liveWait={wait} />}
           {service.instructions && (
             <div className="service-instructions">
               <strong>Notes</strong>

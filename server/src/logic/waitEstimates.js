@@ -19,12 +19,15 @@ export function waitBasis(expectedDuration, visits = []) {
   if (visits.length < minSamples) {
     return { minutesPerVisit: expectedDuration, waitEstimateSource: 'configured' };
   }
-  const durations = visits.map(({ history }) => (history.completionOpenedAt - history.servedAt) / 60000)
-    .sort((a, b) => a - b);
-  const lowerMiddle = Math.floor((durations.length - 1) / 2);
-  const upperMiddle = Math.floor(durations.length / 2);
-  const median = (durations[lowerMiddle] + durations[upperMiddle]) / 2;
-  return { minutesPerVisit: median, waitEstimateSource: 'history' };
+  const durations = visits.map(({ history }) => (history.completionOpenedAt - history.servedAt) / 60000);
+  return { minutesPerVisit: median(durations), waitEstimateSource: 'history' };
+}
+
+export function median(values) {
+  const sorted = values.toSorted((a, b) => a - b);
+  const lowerMiddle = Math.floor((sorted.length - 1) / 2);
+  const upperMiddle = Math.floor(sorted.length / 2);
+  return (sorted[lowerMiddle] + sorted[upperMiddle]) / 2;
 }
 
 export async function serviceWaitBasis(db, service) {
