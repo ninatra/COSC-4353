@@ -99,6 +99,64 @@ describe('queues API', () => {
   after(() => app.close());
   const create = async overrides => app.request('POST', '/services', { token: admin.token, body: sampleService(overrides) });
 
+  test('historical waits use recent valid timings for the same service across queue views and confirmation', async () => {
+    const service = (await create({ name: 'Timing Desk', expectedDuration: 15 })).body.service;
+    const other = (await create({ name: 'Other Desk', expectedDuration: 25 })).body.service;
+    const visitor = await app.account();
+    const historian = await app.account();
+    const joinedAt = new Date('2026-01-01T09:50:00Z');
+    const servedAt = new Date('2026-01-01T10:00:00Z');
+    const completedAt = new Date('2026-01-01T11:00:00Z');
+    const addVisit = (queueId, minutes, { status = 'SERVED', completionPending = false, end = completedAt } = {}) =>
+      app.prisma.queueEntry.create({ data: {
+        queueId, userId: historian.user.id, joinedAt, status: status === 'SERVED' ? 'SERVED' : 'CANCELED',
+        history: { create: {
+          status, servedAt, completedAt: end, completionPending,
+          completionOpenedAt: minutes === null ? null : new Date(servedAt.getTime() + minutes * 60000),
+        } },
+      } });
+    const visitorAuth = { token: visitor.token };
+    const snapshot = async () => (await app.request('GET', '/queues', visitorAuth)).body;
+
+    await addVisit(service.queueId, 8);
+    await addVisit(service.queueId, 10);
+    await addVisit(service.queueId, null);
+    await addVisit(service.queueId, 0);
+    await addVisit(service.queueId, 1, { status: 'NO_SHOW' });
+    await addVisit(service.queueId, 1, { completionPending: true });
+    await addVisit(other.queueId, 1);
+    assert.equal((await app.request('POST', `/queues/${service.id}/join`, { token: alice.token })).status, 201);
+    assert.equal((await app.request('POST', `/queues/${other.id}/join`, { token: bob.token })).status, 201);
+    assert.deepEqual((await snapshot()).waitEstimates[service.id], { estimatedWait: 15, waitEstimateSource: 'configured' });
+
+    await addVisit(service.queueId, 12);
+    const preview = await snapshot();
+    assert.deepEqual(preview.waitEstimates[service.id], { estimatedWait: 10, waitEstimateSource: 'history' });
+    assert.deepEqual(preview.waitEstimates[other.id], { estimatedWait: 25, waitEstimateSource: 'configured' });
+    assert.equal((await app.request('POST', `/queues/${service.id}/join`, visitorAuth)).status, 201);
+
+    const afterJoin = await snapshot();
+    assert.equal(afterJoin.ticket.estimatedWait, preview.waitEstimates[service.id].estimatedWait);
+    assert.equal(afterJoin.ticket.waitEstimateSource, 'history');
+    assert.deepEqual(afterJoin.queues[service.id].map(entry => entry.estimatedWait), [0, 10]);
+    assert.equal(afterJoin.waitEstimates[service.id].estimatedWait, 20);
+    const { ticket } = (await app.request('GET', '/queues/me', visitorAuth)).body;
+    assert.equal(ticket.estimatedWait, 10);
+    assert.equal(ticket.waitEstimateSource, 'history');
+    const { notifications } = (await app.request('GET', '/notifications', visitorAuth)).body;
+    assert.match(notifications.find(notice => notice.kind === 'confirmed').message, /about 10 minutes/);
+
+    // With 20 newer records the older 8, 10 and 12 minute visits leave the sample.
+    for (let index = 0; index < 20; index += 1) {
+      await addVisit(service.queueId, index < 10 ? 14 : 30, { end: new Date('2026-01-01T12:00:00Z') });
+    }
+    assert.equal((await snapshot()).ticket.estimatedWait, 22);
+
+    await app.request('POST', `/queues/${service.id}/leave`, { token: alice.token });
+    await app.request('POST', `/queues/${other.id}/leave`, { token: bob.token });
+    await app.request('POST', `/queues/${service.id}/leave`, visitorAuth);
+  });
+
   test('visitors join in arrival order and see their place and wait', async () => {
     const { id } = (await create({ expectedDuration: 15 })).body.service;
     assert.equal((await app.request('POST', `/queues/${id}/join`, { token: alice.token })).status, 201);

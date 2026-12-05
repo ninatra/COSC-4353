@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import ServiceTile from '../components/ServiceTile.jsx';
 import StatusLabel from '../components/StatusLabel.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { queueOf } from '../queueLogic.js';
+import { queueOf, waitFor } from '../queueLogic.js';
 import { useQueues } from '../QueueContext.jsx';
 import { formatWait, people } from '../utils/format.js';
 
@@ -120,7 +120,7 @@ export default function AdminOverview() {
                       {s.expectedDuration} min
                     </td>
                     <td data-label="Next joiner waits" className="num">
-                      {formatWait(waiting * s.expectedDuration)}
+                      {formatWait(waitFor(state, s.id))}
                     </td>
                     <td>
                       <div className="row-actions">

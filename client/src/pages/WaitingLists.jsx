@@ -266,7 +266,7 @@ export default function WaitingLists() {
                 <span className="qname">{v.name}</span>
                 {i === 0 && <span className="tag tag-next">Next</span>}
                 <div className="qmeta">
-                  <span className="mono">{v.id}</span> · joined {fmtTime(v.joinedAt)} · waits {formatWait(i * service.expectedDuration)}
+                  <span className="mono">{v.id}</span> · joined {fmtTime(v.joinedAt)} · waits {formatWait(v.estimatedWait ?? i * service.expectedDuration)}
                 </div>
               </div>
               <div className="qactions">

@@ -156,14 +156,14 @@ async function main() {
 
   // Stable per-sample accounts keep history seeding repeatable without changing real visits.
   const historySamples = [
-    { name: 'Avery Brooks', daysAgo: 0, hour: 10, status: 'SERVED', outcome: 'completed', notes: 'Request resolved during the visit.' },
-    { name: 'Riley Morgan', daysAgo: 0, hour: 12, status: 'SERVED', outcome: 'referred', notes: 'Referred to the specialist office for additional help.' },
-    { name: 'Casey Nguyen', daysAgo: 1, hour: 14, status: 'SERVED', outcome: 'follow-up', notes: 'Follow-up appointment requested for next week.' },
-    { name: 'Taylor Evans', daysAgo: 2, hour: 11, status: 'SERVED', outcome: 'unresolved', notes: 'Additional documents needed before the request can be resolved.' },
+    { name: 'Avery Brooks', daysAgo: 0, hour: 10, status: 'SERVED', durationFactor: 0.7, outcome: 'completed', notes: 'Request resolved during the visit.' },
+    { name: 'Riley Morgan', daysAgo: 0, hour: 12, status: 'SERVED', durationFactor: 1.25, outcome: 'referred', notes: 'Referred to the specialist office for additional help.' },
+    { name: 'Casey Nguyen', daysAgo: 1, hour: 14, status: 'SERVED', durationFactor: 0.8, outcome: 'follow-up', notes: 'Follow-up appointment requested for next week.' },
+    { name: 'Taylor Evans', daysAgo: 2, hour: 11, status: 'SERVED', durationFactor: 1.1, outcome: 'unresolved', notes: 'Additional documents needed before the request can be resolved.' },
     { name: 'Jamie Flores', daysAgo: 3, hour: 12, status: 'LEFT', notes: '' },
     { name: 'Sam Reed', daysAgo: 5, hour: 9, status: 'NO_SHOW', notes: 'Visitor was unavailable when called.' },
-    { name: 'Alex Carter', daysAgo: 8, hour: 13, status: 'SERVED', outcome: 'completed', notes: 'Instructions provided and next steps confirmed.' },
-    { name: 'Drew Wilson', daysAgo: 12, hour: 15, status: 'SERVED', outcome: 'completed', notes: 'All questions answered.' },
+    { name: 'Alex Carter', daysAgo: 8, hour: 13, status: 'SERVED', durationFactor: 1.25, outcome: 'completed', notes: 'Instructions provided and next steps confirmed.' },
+    { name: 'Drew Wilson', daysAgo: 12, hour: 15, status: 'SERVED', durationFactor: 0.8, outcome: 'completed', notes: 'All questions answered.' },
   ];
   const problems = {
     'Academic Advising': 'Course selection and degree requirements',
@@ -196,7 +196,9 @@ async function main() {
         joinedAt.setHours(sample.hour, 0, 0, 0);
         const waitMinutes = 10 + (slot % 3) * 5;
         const servedAt = sample.status === 'SERVED' ? new Date(joinedAt.getTime() + waitMinutes * 60000) : null;
-        const completionOpenedAt = servedAt ? new Date(servedAt.getTime() + service.expectedDuration * 60000) : null;
+        const completionOpenedAt = servedAt
+          ? new Date(servedAt.getTime() + Math.max(1, Math.round(service.expectedDuration * sample.durationFactor)) * 60000)
+          : null;
         const completedAt = completionOpenedAt
           ? new Date(completionOpenedAt.getTime() + 5 * 60000)
           : new Date(joinedAt.getTime() + waitMinutes * 60000);
