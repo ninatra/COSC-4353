@@ -5,6 +5,7 @@ import { parseServiceId } from '../validation/service.js';
 import { orderQueue, joinError, positionInQueue, validateCompletion, formatTicketId, validateReorder } from '../logic/queue.js';
 import { almostReadyNotifications, joinNotifications, leftNotification, servedNotification } from '../logic/notifications.js';
 import { identity, identitySelect } from '../logic/users.js';
+import { estimateWait, recentServiceVisits, serviceWaitBasis, waitBasis } from '../logic/waitEstimates.js';
 
 import { entryInclude, entryView, serviceView, serviceFilter, finishEntry } from '../logic/entries.js';
 
@@ -46,19 +47,32 @@ router.param('serviceId', (req, res, next, value) => {
 
 // The client receives counts/positions without exposing other visitors' identities.
 router.get('/', async (req, res) => {
-  const entries = orderQueue(await findEntries(prisma, { where: { status: { in: active } }, include }));
+  const [entries, serviceQueues] = await Promise.all([
+    findEntries(prisma, { where: { status: { in: active } }, include }),
+    prisma.queue.findMany({ select: {
+      serviceId: true, service: { select: { expectedDuration: true } }, entries: recentServiceVisits(prisma),
+    } }),
+  ]);
+  const waitBases = new Map(serviceQueues.map(queue => [queue.serviceId, waitBasis(queue.service.expectedDuration, queue.entries)]));
   const queues = {};
-  for (const entry of entries) {
+  let mine;
+  for (const entry of orderQueue(entries)) {
     const { user, service, ...data } = entry;
-    (queues[entry.serviceId] ??= []).push({ ...data,
-      ...(req.user.role === 'ADMIN' || entry.userId === req.user.id ? { user: identity(user) } : {}),
+    const queue = (queues[entry.serviceId] ??= []);
+    const { minutesPerVisit, waitEstimateSource } = waitBases.get(entry.serviceId) ?? waitBasis(service.expectedDuration);
+    const estimatedWait = estimateWait(queue.length, minutesPerVisit);
+    const ownsTicket = entry.userId === req.user.id;
+    queue.push({ ...data, estimatedWait,
+      ...(req.user.role === 'ADMIN' || ownsTicket ? { user: identity(user) } : {}),
     });
+    if (req.user.role === 'USER' && ownsTicket) mine ??= { ...data, service, estimatedWait, waitEstimateSource };
   }
-  // The active ticket wins; otherwise show the most recently finished visit.
-  const mine = req.user.role === 'USER'
-    ? await findEntry(prisma, { where: { userId: req.user.id, status: { in: active } } })
-      ?? await findEntry(prisma, { where: { userId: req.user.id }, orderBy: [{ history: { completedAt: 'desc' } }, { id: 'desc' }] })
-    : null;
+  const waitEstimates = Object.fromEntries([...waitBases].map(([serviceId, { minutesPerVisit, waitEstimateSource }]) => [
+    serviceId, { estimatedWait: estimateWait(queues[serviceId]?.length ?? 0, minutesPerVisit), waitEstimateSource },
+  ]));
+  if (req.user.role === 'USER' && !mine) {
+    mine = await findEntry(prisma, { where: { userId: req.user.id, status: { notIn: active } }, orderBy: [{ history: { completedAt: 'desc' } }, { id: 'desc' }] });
+  }
   const pendingVisits = req.user.role === 'ADMIN' ? await prisma.history.findMany({
     where: { completionPending: true },
     select: {
@@ -66,7 +80,7 @@ router.get('/', async (req, res) => {
     },
     orderBy: { servedAt: 'asc' },
   }) : [];
-  res.json({ queues, pendingVisits: pendingVisits.map(({ entry }) => ({
+  res.json({ queues, waitEstimates, pendingVisits: pendingVisits.map(({ entry }) => ({
     entryId: entry.id, id: entry.ticketId, serviceId: entry.queue.serviceId, name: identity(entry.user).name,
   })), ticket: mine && [...active, 'SERVED'].includes(mine.status) ? mine : null });
 });
@@ -74,8 +88,11 @@ router.get('/', async (req, res) => {
 router.get('/me', requireRole('USER'), async (req, res) => {
   const entry = await findEntry(prisma, { where: { userId: req.user.id, status: { in: active } }, include: entryInclude });
   if (!entry) return res.json({ ticket: null });
-  const entries = await findEntries(prisma, { where: { ...serviceFilter(entry.serviceId), status: { in: active } } });
-  res.json({ ticket: { ...entry, ...positionInQueue(entries, entry.id, entry.service.expectedDuration) } });
+  const [entries, { minutesPerVisit, waitEstimateSource }] = await Promise.all([
+    findEntries(prisma, { where: { ...serviceFilter(entry.serviceId), status: { in: active } } }),
+    serviceWaitBasis(prisma, entry.service),
+  ]);
+  res.json({ ticket: { ...entry, ...positionInQueue(entries, entry.id, minutesPerVisit), waitEstimateSource } });
 });
 
 router.get('/:serviceId', requireRole('ADMIN'), async (req, res) => {
@@ -96,13 +113,14 @@ router.post('/:serviceId/join', requireRole('USER'), async (req, res) => {
     // Append new visitors after everyone currently waiting, including reordered entries.
     const created = await db.queueEntry.create({ data: { userId: req.user.id, queueId: service.queueId, position: count + 1 } });
     const entries = await findEntries(db, { where: { ...serviceFilter(service.id), status: { in: active } } });
-    const { position } = positionInQueue(entries, created.id, service.expectedDuration);
+    const { minutesPerVisit } = await serviceWaitBasis(db, service);
+    const { position, estimatedWait } = positionInQueue(entries, created.id, minutesPerVisit);
     const joined = await db.queueEntry.update({ where: { id: created.id }, data: {
       ticketId: formatTicketId(service.name, created.id), initialPosition: position,
     } });
     const admins = await db.userCredentials.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
     await db.notification.createMany({ data: joinNotifications({
-      entry: joined, service, position, waitingCount: entries.length, userId: req.user.id, adminIds: admins.map(a => a.id),
+      entry: joined, service, position, estimatedWait, waitingCount: entries.length, userId: req.user.id, adminIds: admins.map(a => a.id),
     }) });
     await alertAlmostReady(db, service, previous);
     return { ...joined, serviceId: service.id };

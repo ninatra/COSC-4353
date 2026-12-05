@@ -14,8 +14,7 @@ export default function Services() {
         Services
       </h1>
       <p className="lead">
-        Hold a place in one line at a time. Estimated wait is the number of people ahead × the service's expected visit
-        length.
+        Hold a place in one line at a time. Wait estimates use recent visit times when available.
       </p>
       {waiting && (
         <div className="notice">

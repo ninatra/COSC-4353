@@ -1,3 +1,5 @@
+import { estimateWait } from './waitEstimates.js';
+
 const rank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
 export function formatTicketId(serviceName, entryId) {
@@ -37,7 +39,7 @@ export function joinError(service, activeEntry, waitingCount) {
 
 export function positionInQueue(entries, entryId, duration) {
   const index = orderQueue(entries).findIndex(entry => entry.id === entryId);
-  return { position: index < 0 ? null : index + 1, estimatedWait: index < 0 ? null : index * duration };
+  return { position: index < 0 ? null : index + 1, estimatedWait: index < 0 ? null : estimateWait(index, duration) };
 }
 
 export function validateCompletion(body = {}) {

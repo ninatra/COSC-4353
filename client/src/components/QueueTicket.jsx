@@ -100,7 +100,8 @@ export default function QueueTicket({ variant }) {
 
 function ActiveTicket({ ticket, service, status, position, lineLength, ahead, bump, foot }) {
   const shownPosition = useCountUp(position);
-  const shownWait = useCountUp(ahead * service.expectedDuration);
+  const wait = ticket.estimatedWait ?? ahead * service.expectedDuration;
+  const shownWait = useCountUp(wait);
   const note =
     ahead === 0
       ? "You're next · Head to the desk now"
@@ -132,6 +133,7 @@ function ActiveTicket({ ticket, service, status, position, lineLength, ahead, bu
               ) : <>{shownWait}<span className="unit">min</span></>}
             </span>
             <span className="lbl">Estimated wait</span>
+            {wait > 0 && ticket.waitEstimateSource === 'history' && <span className="lbl">Based on recent visits</span>}
           </div>
         </div>
         <LineStrip ahead={ahead} behind={lineLength - position} />

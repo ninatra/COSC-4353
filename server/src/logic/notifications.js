@@ -1,18 +1,20 @@
 // Builds the in-app notifications for queue events. These functions only
 // return data; the routes save it. Nothing is sent by email or text.
 
+import { estimateWait } from './waitEstimates.js';
+
 // A visitor is "almost ready" once they reach this position or better.
 export const ALMOST_READY_POSITION = 2;
 
 const where = (service) => service.location || 'the service desk';
 
 // One notice for the visitor, plus notices for every administrator.
-export function joinNotifications({ entry, service, position, waitingCount, userId, adminIds }) {
-  const wait = (position - 1) * service.expectedDuration;
+export function joinNotifications({ entry, service, position, waitingCount, userId, adminIds,
+  estimatedWait = estimateWait(position - 1, service.expectedDuration) }) {
   const about = { serviceId: service.id, ticketId: entry.ticketId, entryId: entry.id };
   const notices = [{
     ...about, userId, kind: 'confirmed', title: 'Ticket confirmed',
-    message: `Your ticket ${entry.ticketId} is confirmed for ${service.name}. You're #${position} in line, with an estimated wait of about ${wait} minutes.`,
+    message: `Your ticket ${entry.ticketId} is confirmed for ${service.name}. You're #${position} in line, with an estimated wait of about ${estimatedWait} ${estimatedWait === 1 ? 'minute' : 'minutes'}.`,
   }];
   for (const adminId of adminIds) {
     notices.push({ ...about, userId: adminId, kind: 'joined', title: 'Visitor joined',

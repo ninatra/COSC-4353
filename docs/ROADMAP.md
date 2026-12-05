@@ -7,7 +7,7 @@
 - Email verification links printed in the server console (no email delivery).
 - Service creation, editing, listing, opening/closing, and deletion through the API, including service metadata.
 - User queue join/leave and admin waiting lists, serve-next, drag-and-drop/arrow reordering, and removal with optional notes/reason.
-- Basic wait estimates: people ahead × expected visit duration.
+- Historical wait estimates use recent service durations and fall back to the configured visit length.
 - Backend notifications and history connected to the frontend.
 - Unit tests for business rules/validation and API tests using isolated test databases.
 

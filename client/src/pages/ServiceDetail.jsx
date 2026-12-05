@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import ServiceTile from '../components/ServiceTile.jsx';
 import StatusLabel from '../components/StatusLabel.jsx';
 import { useToast } from '../components/Toast.jsx';
-import { findService, positionOf, queueOf, ticketOf } from '../queueLogic.js';
+import { findService, positionOf, queueOf, ticketOf, waitFor } from '../queueLogic.js';
 import { useQueues } from '../QueueContext.jsx';
 import { formatWait, pad } from '../utils/format.js';
 
@@ -38,7 +38,7 @@ export default function ServiceDetail() {
   }
 
   const waiting = queueOf(state, service.id).length;
-  const wait = waiting * service.expectedDuration;
+  const wait = waitFor(state, service.id);
   const ticket = ticketOf(state, user.email);
   const inThisLine = ticket?.status === 'waiting' && ticket.serviceId === service.id;
   const inAnotherLine = ticket?.status === 'waiting' && ticket.serviceId !== service.id;
@@ -57,7 +57,7 @@ export default function ServiceDetail() {
       <>
         <h2>You're in this line</h2>
         <p>
-          You're {pad(position)} in line with an estimated wait of {formatWait((position - 1) * service.expectedDuration)}.
+          You're {pad(position)} in line with an estimated wait of {formatWait(ticket.estimatedWait ?? (position - 1) * service.expectedDuration)}.
         </p>
         <Link to="/ticket" className="btn btn-primary">
           View your ticket<span aria-hidden="true">&nbsp;→</span>
@@ -144,6 +144,7 @@ export default function ServiceDetail() {
           <div>
             <dt>Estimated wait if you join now</dt>
             <dd>{formatWait(wait)}</dd>
+            {wait > 0 && state.waitEstimates[service.id]?.waitEstimateSource === 'history' && <dd className="small">Based on recent visits</dd>}
           </div>
           {service.location && (
             <div>

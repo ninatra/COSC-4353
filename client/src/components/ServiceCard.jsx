@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
-import { positionOf, queueOf, ticketOf } from '../queueLogic.js';
+import { positionOf, queueOf, ticketOf, waitFor } from '../queueLogic.js';
 import { useQueues } from '../QueueContext.jsx';
 import { formatWait, pad } from '../utils/format.js';
 import CrowdMeter from './CrowdMeter.jsx';
@@ -12,6 +12,7 @@ export default function ServiceCard({ service }) {
   const { state } = useQueues();
   const { user } = useAuth();
   const waiting = queueOf(state, service.id).length;
+  const wait = waitFor(state, service.id);
   const ticket = ticketOf(state, user.email);
   const mine = ticket?.status === 'waiting' && ticket.serviceId === service.id;
 
@@ -27,7 +28,7 @@ export default function ServiceCard({ service }) {
         <dl className="stats">
           <div>
             <dt>Est. wait</dt>
-            <dd>{formatWait(waiting * service.expectedDuration)}</dd>
+            <dd>{formatWait(wait)}</dd>
           </div>
           <div>
             <dt>Waiting</dt>
@@ -36,10 +37,13 @@ export default function ServiceCard({ service }) {
           <div className="crowd-cell">
             <dt className="sr-only">How busy</dt>
             <dd>
-              <CrowdMeter wait={waiting * service.expectedDuration} />
+              <CrowdMeter wait={wait} />
             </dd>
           </div>
         </dl>
+        {wait > 0 && state.waitEstimates[service.id]?.waitEstimateSource === 'history' && (
+          <p className="hint">Based on recent visits</p>
+        )}
         {mine && (
           <p className="svc-mine">
             <span className="lime-dot" aria-hidden="true" />

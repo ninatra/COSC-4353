@@ -12,7 +12,8 @@ export const ALMOST_READY_POSITION = 2;
 
 export const findService = (state, id) => state.services.find((s) => s.id === id);
 export const queueOf = (state, id) => state.queues[id] ?? [];
-export const waitFor = (state, serviceId) => queueOf(state, serviceId).length * (findService(state, serviceId)?.expectedDuration ?? 0);
+export const waitFor = (state, serviceId) => state.waitEstimates?.[serviceId]?.estimatedWait
+  ?? queueOf(state, serviceId).length * (findService(state, serviceId)?.expectedDuration ?? 0);
 
 export const ticketOf = (state, email) => state.tickets[email] ?? null;
 export const isWaiting = (state, email) => ticketOf(state, email)?.status === 'waiting';
